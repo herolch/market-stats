@@ -1,0 +1,564 @@
+{
+ "source": "motie_fdi",
+ "group": "2018Y",
+ "docs": {
+  "190103(4조간) 2018년 외국인직접투자 동향.hwp": {
+   "title": "2018년 외국인직접투자 동향",
+   "format": "hwp",
+   "period": "2018년",
+   "tables_all": 39,
+   "tables_saved": 6,
+   "ok": 6,
+   "total_mismatch": 0,
+   "cpu_seconds": 0.079,
+   "bytes": 209920,
+   "reader": "0.1.1",
+   "items": [
+    {
+     "file": "tables/motie_fdi/2018Y/190103_4조간_2018년_외국인직접투자_동향_t08.csv",
+     "table": 8,
+     "title": "[ 분기별 동향(신고, 억 달러, 전년동기비, %) ]",
+     "unit": null,
+     "period": "2018년",
+     "header_years": [
+      "2017"
+     ],
+     "rows": 4,
+     "cols": 11,
+     "published": true,
+     "total_check": {
+      "ok": true,
+      "checked": 0,
+      "problems": []
+     }
+    },
+    {
+     "file": "tables/motie_fdi/2018Y/190103_4조간_2018년_외국인직접투자_동향_t09.csv",
+     "table": 9,
+     "title": "[ 분기별 동향(도착, 억 달러, 전년동기비, %) ]",
+     "unit": null,
+     "period": "2018년",
+     "header_years": [
+      "2017"
+     ],
+     "rows": 4,
+     "cols": 11,
+     "published": true,
+     "total_check": {
+      "ok": true,
+      "checked": 0,
+      "problems": []
+     }
+    },
+    {
+     "file": "tables/motie_fdi/2018Y/190103_4조간_2018년_외국인직접투자_동향_t16.csv",
+     "table": 16,
+     "title": "[ 유럽연합(EU) 분기별 동향(신고, 억 달러, 전년동기비, %) ]",
+     "unit": null,
+     "period": "2018년",
+     "header_years": [
+      "2017"
+     ],
+     "rows": 4,
+     "cols": 11,
+     "published": true,
+     "total_check": {
+      "ok": true,
+      "checked": 0,
+      "problems": []
+     }
+    },
+    {
+     "file": "tables/motie_fdi/2018Y/190103_4조간_2018년_외국인직접투자_동향_t19.csv",
+     "table": 19,
+     "title": "[ 미국 분기별 동향(신고, 억 달러, 전년동기비, %) ]",
+     "unit": null,
+     "period": "2018년",
+     "header_years": [
+      "2017"
+     ],
+     "rows": 4,
+     "cols": 11,
+     "published": true,
+     "total_check": {
+      "ok": true,
+      "checked": 0,
+      "problems": []
+     }
+    },
+    {
+     "file": "tables/motie_fdi/2018Y/190103_4조간_2018년_외국인직접투자_동향_t22.csv",
+     "table": 22,
+     "title": "[ 중국 분기별 동향 (신고, 억 달러, 전년동기비, %) ]",
+     "unit": null,
+     "period": "2018년",
+     "header_years": [
+      "2017"
+     ],
+     "rows": 4,
+     "cols": 11,
+     "published": true,
+     "total_check": {
+      "ok": true,
+      "checked": 0,
+      "problems": []
+     }
+    },
+    {
+     "file": "tables/motie_fdi/2018Y/190103_4조간_2018년_외국인직접투자_동향_t25.csv",
+     "table": 25,
+     "title": "[ 일본 분기별 동향(신고, 억 달러, 전년동기비, %) ]",
+     "unit": null,
+     "period": "2018년",
+     "header_years": [
+      "2017"
+     ],
+     "rows": 4,
+     "cols": 11,
+     "published": true,
+     "total_check": {
+      "ok": true,
+      "checked": 0,
+      "problems": []
+     }
+    }
+   ]
+  },
+  "190103(4조간) 2018년 외국인직접투자 동향-붙.hwp": {
+   "title": "2018년 외국인직접투자 동향",
+   "format": "hwp",
+   "period": "2018년",
+   "tables_all": 24,
+   "tables_saved": 21,
+   "ok": 17,
+   "total_mismatch": 4,
+   "cpu_seconds": 0.268,
+   "bytes": 689152,
+   "reader": "0.1.1",
+   "items": [
+    {
+     "file": "tables/motie_fdi/2018Y/190103_4조간_2018년_외국인직접투자_동향_붙_t03.csv",
+     "table": 3,
+     "title": "업종별 동향",
+     "unit": "백만불, %",
+     "period": "2018년",
+     "header_years": [
+      "2017",
+      "2018"
+     ],
+     "rows": 7,
+     "cols": 12,
+     "published": true,
+     "total_check": {
+      "ok": true,
+      "checked": 10,
+      "problems": []
+     }
+    },
+    {
+     "file": "raw/motie_fdi/2018Y/190103_4조간_2018년_외국인직접투자_동향_붙_t04_합계불일치.csv",
+     "table": 4,
+     "title": "업종별 동향",
+     "unit": "백만불, %",
+     "period": "2018년",
+     "header_years": [
+      "2017",
+      "2018"
+     ],
+     "rows": 7,
+     "cols": 12,
+     "published": false,
+     "total_check": {
+      "ok": false,
+      "checked": 11,
+      "problems": [
+       "7행 7열: 합계 3,100 ≠ 행 합 5118.0",
+       "7행 8열: 합계 7,102 ≠ 행 합 9120.0",
+       "7행 9열: 합계 1,988 ≠ 행 합 4006.0",
+       "7행 10열: 합계 4,203 ≠ 행 합 6221.0",
+       "7행 11열: 합계 16,394 ≠ 행 합 18412.0"
+      ]
+     }
+    },
+    {
+     "file": "raw/motie_fdi/2018Y/190103_4조간_2018년_외국인직접투자_동향_붙_t05_합계불일치.csv",
+     "table": 5,
+     "title": "국가별 동향 (신고기준)",
+     "unit": "백만불, %",
+     "period": "2018년",
+     "header_years": [
+      "2017",
+      "2018"
+     ],
+     "rows": 9,
+     "cols": 13,
+     "published": false,
+     "total_check": {
+      "ok": false,
+      "checked": 10,
+      "problems": [
+       "9행 3열: 합계 3,856 ≠ 행 합 4019.0",
+       "9행 4열: 합계 5,740 ≠ 행 합 6055.0",
+       "9행 5열: 합계 3,992 ≠ 행 합 4122.0",
+       "9행 6열: 합계 9,361 ≠ 행 합 9562.0",
+       "9행 7열: 합계 22,948 ≠ 행 합 23757.0"
+      ]
+     }
+    },
+    {
+     "file": "raw/motie_fdi/2018Y/190103_4조간_2018년_외국인직접투자_동향_붙_t06_합계불일치.csv",
+     "table": 6,
+     "title": "국가별 동향 (도착기준)",
+     "unit": "백만불, %",
+     "period": "2018년",
+     "header_years": [
+      "2017",
+      "2018"
+     ],
+     "rows": 9,
+     "cols": 13,
+     "published": false,
+     "total_check": {
+      "ok": false,
+      "checked": 10,
+      "problems": [
+       "9행 3열: 합계 3,049 ≠ 행 합 3091.0",
+       "9행 4열: 합계 2,401 ≠ 행 합 2467.0",
+       "9행 5열: 합계 3,431 ≠ 행 합 3453.0",
+       "9행 6열: 합계 4,682 ≠ 행 합 4753.0",
+       "9행 7열: 합계 13,562 ≠ 행 합 13764.0"
+      ]
+     }
+    },
+    {
+     "file": "tables/motie_fdi/2018Y/190103_4조간_2018년_외국인직접투자_동향_붙_t07.csv",
+     "table": 7,
+     "title": "대상별 동향",
+     "unit": "백만불, %",
+     "period": "2018년",
+     "header_years": [
+      "2017",
+      "2018"
+     ],
+     "rows": 5,
+     "cols": 12,
+     "published": true,
+     "total_check": {
+      "ok": true,
+      "checked": 10,
+      "problems": []
+     }
+    },
+    {
+     "file": "tables/motie_fdi/2018Y/190103_4조간_2018년_외국인직접투자_동향_붙_t08.csv",
+     "table": 8,
+     "title": "대상별 동향",
+     "unit": "백만불, %",
+     "period": "2018년",
+     "header_years": [
+      "2017",
+      "2018"
+     ],
+     "rows": 5,
+     "cols": 12,
+     "published": true,
+     "total_check": {
+      "ok": true,
+      "checked": 10,
+      "problems": []
+     }
+    },
+    {
+     "file": "tables/motie_fdi/2018Y/190103_4조간_2018년_외국인직접투자_동향_붙_t09.csv",
+     "table": 9,
+     "title": "자금별 동향",
+     "unit": "백만불, %",
+     "period": "2018년",
+     "header_years": [
+      "2017",
+      "2018"
+     ],
+     "rows": 6,
+     "cols": 12,
+     "published": true,
+     "total_check": {
+      "ok": true,
+      "checked": 10,
+      "problems": []
+     }
+    },
+    {
+     "file": "tables/motie_fdi/2018Y/190103_4조간_2018년_외국인직접투자_동향_붙_t10.csv",
+     "table": 10,
+     "title": "자금별 동향",
+     "unit": "백만불, %",
+     "period": "2018년",
+     "header_years": [
+      "2017",
+      "2018"
+     ],
+     "rows": 6,
+     "cols": 12,
+     "published": true,
+     "total_check": {
+      "ok": true,
+      "checked": 10,
+      "problems": []
+     }
+    },
+    {
+     "file": "tables/motie_fdi/2018Y/190103_4조간_2018년_외국인직접투자_동향_붙_t11.csv",
+     "table": 11,
+     "title": "분기별 투자실적",
+     "unit": "건, 백만불, %",
+     "period": "2018년",
+     "header_years": [
+      "2013"
+     ],
+     "rows": 32,
+     "cols": 6,
+     "published": true,
+     "total_check": {
+      "ok": true,
+      "checked": 0,
+      "problems": []
+     }
+    },
+    {
+     "file": "tables/motie_fdi/2018Y/190103_4조간_2018년_외국인직접투자_동향_붙_t12.csv",
+     "table": 12,
+     "title": "업종·분기별 투자 실적",
+     "unit": "건, 백만불",
+     "period": "2018년",
+     "header_years": [
+      "2013"
+     ],
+     "rows": 32,
+     "cols": 9,
+     "published": true,
+     "total_check": {
+      "ok": true,
+      "checked": 0,
+      "problems": []
+     }
+    },
+    {
+     "file": "tables/motie_fdi/2018Y/190103_4조간_2018년_외국인직접투자_동향_붙_t13.csv",
+     "table": 13,
+     "title": "업종·분기별 투자 실적",
+     "unit": "건, 백만불",
+     "period": "2018년",
+     "header_years": [
+      "2013"
+     ],
+     "rows": 32,
+     "cols": 9,
+     "published": true,
+     "total_check": {
+      "ok": true,
+      "checked": 0,
+      "problems": []
+     }
+    },
+    {
+     "file": "tables/motie_fdi/2018Y/190103_4조간_2018년_외국인직접투자_동향_붙_t14.csv",
+     "table": 14,
+     "title": "업종별 투자 실적",
+     "unit": null,
+     "period": "2018년",
+     "header_years": [
+      "2016",
+      "2017",
+      "2018"
+     ],
+     "rows": 28,
+     "cols": 9,
+     "published": true,
+     "total_check": {
+      "ok": true,
+      "checked": 8,
+      "problems": []
+     }
+    },
+    {
+     "file": "tables/motie_fdi/2018Y/190103_4조간_2018년_외국인직접투자_동향_붙_t15.csv",
+     "table": 15,
+     "title": "업종별 투자 실적 (도착기준)",
+     "unit": "건, 백만불",
+     "period": "2018년",
+     "header_years": [
+      "2016",
+      "2017",
+      "2018"
+     ],
+     "rows": 28,
+     "cols": 9,
+     "published": true,
+     "total_check": {
+      "ok": true,
+      "checked": 4,
+      "problems": []
+     }
+    },
+    {
+     "file": "raw/motie_fdi/2018Y/190103_4조간_2018년_외국인직접투자_동향_붙_t16_합계불일치.csv",
+     "table": 16,
+     "title": "국가별 투자 실적",
+     "unit": "건, 백만불",
+     "period": "2018년",
+     "header_years": [
+      "2016",
+      "2017",
+      "2018"
+     ],
+     "rows": 25,
+     "cols": 9,
+     "published": false,
+     "total_check": {
+      "ok": false,
+      "checked": 8,
+      "problems": [
+       "25행 2열: 합계 2,987 ≠ 행 합 5822.0",
+       "25행 3열: 합계 21,296 ≠ 행 합 42094.0",
+       "25행 4열: 합계 2,774 ≠ 행 합 5418.0",
+       "25행 5열: 합계 22,948 ≠ 행 합 44519.0",
+       "25행 6열: 합계 2,669 ≠ 행 합 5203.0"
+      ]
+     }
+    },
+    {
+     "file": "tables/motie_fdi/2018Y/190103_4조간_2018년_외국인직접투자_동향_붙_t17.csv",
+     "table": 17,
+     "title": "국가별 투자 실적",
+     "unit": "건, 백만불",
+     "period": "2018년",
+     "header_years": [
+      "2016",
+      "2017",
+      "2018"
+     ],
+     "rows": 25,
+     "cols": 9,
+     "published": true,
+     "total_check": {
+      "ok": true,
+      "checked": 4,
+      "problems": []
+     }
+    },
+    {
+     "file": "tables/motie_fdi/2018Y/190103_4조간_2018년_외국인직접투자_동향_붙_t18.csv",
+     "table": 18,
+     "title": "대상별 투자 실적",
+     "unit": "백만불, %",
+     "period": "2018년",
+     "header_years": [
+      "2013"
+     ],
+     "rows": 32,
+     "cols": 6,
+     "published": true,
+     "total_check": {
+      "ok": true,
+      "checked": 0,
+      "problems": []
+     }
+    },
+    {
+     "file": "tables/motie_fdi/2018Y/190103_4조간_2018년_외국인직접투자_동향_붙_t19.csv",
+     "table": 19,
+     "title": "대상별 투자 실적",
+     "unit": "백만불, %",
+     "period": "2018년",
+     "header_years": [
+      "2013"
+     ],
+     "rows": 32,
+     "cols": 6,
+     "published": true,
+     "total_check": {
+      "ok": true,
+      "checked": 0,
+      "problems": []
+     }
+    },
+    {
+     "file": "tables/motie_fdi/2018Y/190103_4조간_2018년_외국인직접투자_동향_붙_t20.csv",
+     "table": 20,
+     "title": "자금별 투자 실적",
+     "unit": "건, 백만불",
+     "period": "2018년",
+     "header_years": [
+      "2013"
+     ],
+     "rows": 32,
+     "cols": 8,
+     "published": true,
+     "total_check": {
+      "ok": true,
+      "checked": 0,
+      "problems": []
+     }
+    },
+    {
+     "file": "tables/motie_fdi/2018Y/190103_4조간_2018년_외국인직접투자_동향_붙_t21.csv",
+     "table": 21,
+     "title": "자금별 투자 실적",
+     "unit": "백만불",
+     "period": "2018년",
+     "header_years": [
+      "2013"
+     ],
+     "rows": 32,
+     "cols": 8,
+     "published": true,
+     "total_check": {
+      "ok": true,
+      "checked": 0,
+      "problems": []
+     }
+    },
+    {
+     "file": "tables/motie_fdi/2018Y/190103_4조간_2018년_외국인직접투자_동향_붙_t22.csv",
+     "table": 22,
+     "title": "지자체별 투자유치 실적",
+     "unit": "건, 백만불",
+     "period": "2018년",
+     "header_years": [
+      "2016",
+      "2017",
+      "2018"
+     ],
+     "rows": 23,
+     "cols": 11,
+     "published": true,
+     "total_check": {
+      "ok": true,
+      "checked": 8,
+      "problems": []
+     }
+    },
+    {
+     "file": "tables/motie_fdi/2018Y/190103_4조간_2018년_외국인직접투자_동향_붙_t23.csv",
+     "table": 23,
+     "title": "지자체별 투자유치 실적",
+     "unit": "건, 백만불",
+     "period": "2018년",
+     "header_years": [
+      "2016",
+      "2017",
+      "2018"
+     ],
+     "rows": 23,
+     "cols": 11,
+     "published": true,
+     "total_check": {
+      "ok": true,
+      "checked": 4,
+      "problems": []
+     }
+    }
+   ]
+  }
+ }
+}

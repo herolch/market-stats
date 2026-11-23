@@ -1,0 +1,118 @@
+{
+ "source": "motie_fdi",
+ "group": "2019Q1",
+ "docs": {
+  "0410 (12일조간) 투자유치과, 2019년 1분기 외국인직접투자 동향.hwp": {
+   "title": "2019년 1분기 외국인직접투자 동향",
+   "format": "hwp",
+   "period": "2019년1분기",
+   "tables_all": 34,
+   "tables_saved": 4,
+   "ok": 4,
+   "total_mismatch": 0,
+   "cpu_seconds": 0.068,
+   "bytes": 188928,
+   "reader": "0.1.1",
+   "items": [
+    {
+     "file": "tables/motie_fdi/2019Q1/0410_12일조간_투자유치과_2019년_1분기_외국인_t06.csv",
+     "table": 6,
+     "title": "【 연도별 1분기 외국인직접투자",
+     "unit": "억불",
+     "period": "2019년1분기",
+     "header_years": [
+      "2009",
+      "2010",
+      "2011",
+      "2012",
+      "2013",
+      "2014",
+      "2015",
+      "2016",
+      "2017",
+      "2018",
+      "2019"
+     ],
+     "rows": 3,
+     "cols": 14,
+     "published": true,
+     "total_check": {
+      "ok": true,
+      "checked": 0,
+      "problems": []
+     }
+    },
+    {
+     "file": "tables/motie_fdi/2019Q1/0410_12일조간_투자유치과_2019년_1분기_외국인_t09.csv",
+     "table": 9,
+     "title": "【 최근 10년 1분기 신고대비 도착비율",
+     "unit": "%",
+     "period": "2019년1분기",
+     "header_years": [
+      "2009",
+      "2010",
+      "2011",
+      "2012",
+      "2013",
+      "2014",
+      "2015",
+      "2016",
+      "2017",
+      "2018",
+      "2019"
+     ],
+     "rows": 2,
+     "cols": 13,
+     "published": true,
+     "total_check": {
+      "ok": true,
+      "checked": 0,
+      "problems": []
+     }
+    },
+    {
+     "file": "tables/motie_fdi/2019Q1/0410_12일조간_투자유치과_2019년_1분기_외국인_t10.csv",
+     "table": 10,
+     "title": "2019년 1분기 외국인직접투자 동향",
+     "unit": null,
+     "period": "2019년1분기",
+     "header_years": [
+      "2009",
+      "2011",
+      "2013",
+      "2015",
+      "2017",
+      "2018"
+     ],
+     "rows": 4,
+     "cols": 3,
+     "published": true,
+     "total_check": {
+      "ok": true,
+      "checked": 0,
+      "problems": []
+     }
+    },
+    {
+     "file": "tables/motie_fdi/2019Q1/0410_12일조간_투자유치과_2019년_1분기_외국인_t12.csv",
+     "table": 12,
+     "title": "【 최근 5년 1분기 5억불이상 투자 사례",
+     "unit": "억불",
+     "period": "2019년1분기",
+     "header_years": [
+      "2014",
+      "2015"
+     ],
+     "rows": 7,
+     "cols": 3,
+     "published": true,
+     "total_check": {
+      "ok": true,
+      "checked": 0,
+      "problems": []
+     }
+    }
+   ]
+  }
+ }
+}
