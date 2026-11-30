@@ -7,7 +7,7 @@
   <meta name="description" content="환율과 시장 지표를 살펴보는 개인용 참고 대시보드" />
   <link rel="icon" href="./assets/icon.svg" type="image/svg+xml" />
   <link rel="manifest" href="./manifest.webmanifest" />
-  <link rel="stylesheet" href="./styles.css?v=2ab2531c2f" />
+  <link rel="stylesheet" href="./styles.css?v=rates-261130-03" />
   <title>경제 통계 관측소</title>
 </head>
 <body>
@@ -229,7 +229,7 @@
           <li>참고용 자료입니다. 투자·거래 판단의 근거로 쓰지 마십시오. 거래·주문 기능은 없습니다.</li>
           <li>빈 값은 임의로 채우지 않습니다. 지표마다 발표 주기(일·월·분기)가 다르고, 최근 값은 나중에 고쳐질 수 있습니다.</li>
           <li>환율은 유럽중앙은행 기준환율(Source: ECB statistics)입니다. 유로/원 외의 통화는 ECB 기준 환율로 계산한 값이라 은행 고시 환율과 다를 수 있습니다.</li>
-          <li>원자료 공개 범위: 부동산은 거래마다 ㎡당 가격·전용면적·계약월만 그래프의 점으로 보이고, 거래 금액·층·계약일은 올리지 않습니다. 예금대출 상품에서 신협·새마을금고는 기관별 금리 대신 평균·중앙값·최고값만 보입니다. 은행·저축은행은 금감원 공시 금리로 금융회사별 순위와 가입 금액별 상품을 보이고, 상품별 원자료 파일은 올리지 않습니다.</li>
+          <li>원자료 공개 범위: 부동산은 거래마다 ㎡당 가격·전용면적·계약월만 그래프의 점으로 보이고, 거래 금액·층·계약일은 올리지 않습니다. 금리에서 신협·새마을금고는 기관별 금리 대신 평균·중앙값·최고값만 보입니다. 은행·저축은행은 금감원 공시 금리로 금융회사별 순위와 가입 금액별 상품을 보이고, 상품별 원자료 파일은 올리지 않습니다.</li>
         </ul>
         <h2 class="foot-title">자료 출처</h2>
         <div class="foot-table-wrap">
@@ -237,9 +237,9 @@
             <thead><tr><th>분야</th><th>내용</th><th>출처</th><th>갱신(한국 시각)</th></tr></thead>
             <tbody>
             <tr><td>환율</td><td>20개 통화 일별 기준환율. 유로/원은 ECB 원래 값, 그 밖의 통화는 ECB 기준 환율로 계산(유로를 거친 교차환율)</td><td>Source: ECB statistics (<a href="https://www.ecb.europa.eu/stats/" target="_blank" rel="noopener noreferrer">유럽중앙은행</a>, <a href="https://frankfurter.dev/" target="_blank" rel="noopener noreferrer">Frankfurter</a> 경유)</td><td>매일 10:16</td></tr>
-            <tr><td>예금대출 상품</td><td>은행·저축은행 정기예금·적금·주택담보·전세자금·신용대출 (금융회사별)</td><td>금융감독원 금융상품 통합비교공시</td><td>하루 1번</td></tr>
-            <tr><td>예금대출 상품</td><td>예금은행 가중평균금리 (신규취급액, 월별)</td><td>한국은행 ECOS</td><td>매일 확인</td></tr>
-            <tr><td>예금대출 상품</td><td>신협·새마을금고 정기예금·정기적금 (전국, 특판 제외, 평균·시도별)</td><td>신협중앙회 예금 금리비교, 새마을금고중앙회 금고별 금리안내 — 약관 미확인 자료로 요청 시 즉시 비공개</td><td>매일 새벽</td></tr>
+            <tr><td>금리</td><td>은행·저축은행 정기예금·적금·주택담보·전세자금·신용대출 (금융회사별)</td><td>금융감독원 금융상품 통합비교공시</td><td>하루 1번</td></tr>
+            <tr><td>금리</td><td>예금은행 가중평균금리 (신규취급액, 월별)</td><td>한국은행 ECOS</td><td>매일 확인</td></tr>
+            <tr><td>금리</td><td>신협·새마을금고 정기예금·정기적금 (전국, 특판 제외, 평균·시도별)</td><td>신협중앙회 예금 금리비교, 새마을금고중앙회 금고별 금리안내 — 약관 미확인 자료로 요청 시 즉시 비공개</td><td>매일 새벽</td></tr>
             <tr><td>미국 경제</td><td>금리(정책금리·국채·장단기 금리차)·통화(M2·연준 총자산)·물가(CPI·PCE·기대인플레이션)·고용(실업률·비농업 고용·실업수당 청구)·경기(GDP·산업생산·소매판매·주택 착공)</td><td><a href="https://fred.stlouisfed.org/" target="_blank" rel="noopener noreferrer">FRED</a> (미국 세인트루이스 연방준비은행)</td><td>매일 07:40</td></tr>
             <tr><td>중국 경제</td><td>정책금리·외환보유액·소비자물가·GDP 성장률·수출입·경상수지</td><td><a href="https://ecos.bok.or.kr/" target="_blank" rel="noopener noreferrer">한국은행 ECOS</a> 국제 통계</td><td>매일 18:35</td></tr>
             <tr><td>한국 경제</td><td>금리·물가·성장·수출입·채권 등</td><td><a href="https://ecos.bok.or.kr/" target="_blank" rel="noopener noreferrer">한국은행 경제통계시스템(ECOS)</a></td><td>매일 18:20</td></tr>
@@ -257,6 +257,6 @@
       </footer>
     </main>
   </div>
-  <script src="./app.js?v=2ab2531c2f" defer></script>
+  <script src="./app.js?v=rates-261130-03" defer></script>
 </body>
 </html>

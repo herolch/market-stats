@@ -199,15 +199,16 @@ function realtyFromId(rid){const [type,region]=String(rid).split('_');return rea
 function categories(){
   // 세부 범주 목록. group 은 맨 위 범주 줄의 큰 묶음이다 (GROUPS).
   // 국제 경제: 환율과 시장 지표(원자재, 농산물 …). 주가 지수는 금융시장으로,
-  // 시장 지표의 '금리'(미국 국채)는 '미국 금리' 칸에 합치고, 한국·미국·중국 금리는 모두 금융 시장으로 보낸다.
+  // 한국·미국·중국 금리는 금융 시장의 금리 메뉴에 모은다.
   const list=[{id:HOME_CAT,label:'주요 지표',group:'home'}];
   if(Object.keys(state.fx?.currencies||{}).length)list.push({id:FX_CAT,label:'환율',group:'intl'});   // 게시된 환율 자료가 있을 때만
   const add=(c)=>{if(!list.some(x=>x.id===c.id))list.push(c)};
   for(const m of Object.values(state.market?.items||{})){
     const g=marketCat(m);
-    if(g.startsWith('macro:'))continue;               // 미국 금리 칸에 함께 들어간다
+    if(g===RATE_CAT)continue;
     add({id:g,label:CAT_LABEL[g]||g,group:g==='지수'?'fin':'intl'});
   }
+  add({id:RATE_CAT,label:RATE_LABEL,group:'fin'});
   add({id:KOREA_CAT,label:'남북',group:'kr'});
   add({id:PMAP_CAT,label:'인구',group:'pop'});
   add({id:POP_AGE_CAT,label:'연령·성별',group:'pop'});
@@ -215,8 +216,8 @@ function categories(){
     for(const m of Object.values(state[kind]?.items||{})){
       const name=macroGroup(m);
       if(kind==='pop')continue;
-      if('macro:'+name===RATE_CAT){add({id:RATE_CAT,label:RATE_LABEL,group:'fin'});continue}
-      if(/ 금리$/.test(name)||name==='한국 채권'){add({id:'macro:'+name,label:name,group:'fin'});continue}   // 한국·미국·중국 금리는 모두 금융 시장
+      if(RATE_GROUPS.includes(name))continue;
+      if(name==='한국 채권'){add({id:'macro:'+name,label:name,group:'fin'});continue}
       if(name==='한국 주가지수(금융위)'){add({id:'macro:'+name,label:'국내 지수',group:'fin'});continue}
       if(name.startsWith('생활 물가 ')){add({id:'macro:'+name,label:name.slice(6),group:'price'});continue}   // 생활 물가 (KAMIS, 2026-11-27)
       if(name.startsWith('국제 ')){add({id:'macro:'+name,label:name.slice(3),group:'intl'});continue}   // FRED 원자재·달러, 세계은행
@@ -237,7 +238,7 @@ function categories(){
 }
 // 맨 위 범주 줄: 큰 묶음. 묶음 안의 세부 범주는 현황 제목 아래 작은 단추로 고른다.
 // 시장 지표 항목의 세부 범주 id. 미국 국채 금리는 미국 경제의 '금리' 칸으로 옮긴다.
-function marketCat(m){const g=m?.group||'기타';return g==='금리'?'macro:미국 금리':g}
+function marketCat(m){const g=m?.group||'기타';return g==='금리'?RATE_CAT:g}
 const CAT_ROWS=[['intl','us','cn','kr','income'],['fin','realty','price','trade','pop']];   // 아래 줄: 금융 시장 · 부동산 시장 · (생활 물가) · 무역·투자 · 인구 동향
 // 무역·투자 (2026-11-26): 한국 경제의 무역·국제투자 칸을 옮겨 온다. 네모 지도(수출입·외국인 투자·해외 투자)는 자료 경로를 정한 뒤
 const TRADE_GROUPS={'한국 무역':'수출입','한국 국제투자':'투자'};
@@ -270,7 +271,7 @@ function itemsOf(cat){
   if(cat.startsWith('macro:')){
     const g=cat.slice(6),out=[];
     for(const [k,m] of Object.entries(state.market?.items||{}))if(marketCat(m)===cat)out.push(marketItem(k,m));
-    for(const kind of MACRO)for(const [k,m] of Object.entries(state[kind]?.items||{}))if(macroGroup(m)===g){
+    for(const kind of MACRO)for(const [k,m] of Object.entries(state[kind]?.items||{}))if(cat===RATE_CAT?RATE_GROUPS.includes(macroGroup(m)):macroGroup(m)===g){
       if(kind==='finlife'&&!(m.how==='mean'&&m.col==='b'&&(m.term===12||m.term==='F'||m.term==='avg')))continue;   // 칸에는 대표 통계만 (나머지는 비교 표에)
       if(kind==='finlife'&&m.set==='all'&&(m.kind==='dep'||m.kind==='sav')&&state.finlife?.items?.[k.replace(/^(bank|sb)_/,'$1g_')])continue;   // 칸은 일반 상품 값 (2026-11-28)
       const kfR=kind==='deposit'&&!!state.deposit?.items?.kfccr_dep12_median;   // 새마을금고 칸은 지역 금고 중앙값 (2026-11-28 v0.6)
@@ -280,10 +281,6 @@ function itemsOf(cat){
       if(kind==='ecos'&&/_old$/.test(k))continue;   // 끝난 옛 계열(예: M2 1986~2004)은 칸에서 뺌 — 파일은 남김
       out.push(macroItem(kind,k,m));
     }
-    if(g==='예금·대출 금리'){const ko=['ecos','finlife','deposit'];out.sort((a,b)=>ko.indexOf(a.kind)-ko.indexOf(b.kind))}
-    // 미국 금리: 정책금리 → 국채 만기 순 → 금리차·대출·가산금리 순으로 늘어놓는다
-    const order=['fedfunds','us3m','us2y','us5y','us10y','us30y','t10y2y','mortgage30','hy_spread'];
-    if(g==='미국 금리')out.sort((a,b)=>(order.indexOf(a.id)+99)%99-(order.indexOf(b.id)+99)%99);
     return out;
   }
   return Object.entries(state.market?.items||{}).filter(([,m])=>marketCat(m)===cat).map(([k,m])=>marketItem(k,m));
@@ -293,7 +290,10 @@ function catOfSel(kind,key){
   if(kind==='etf')return ETF_CAT;
   if(kind==='realty')return 'realty:'+String(key).split('_')[0];
   if(kind==='pop')return PMAP_CAT;
-  if(MACRO.includes(kind))return 'macro:'+macroGroup(state[kind]?.items?.[key]);
+  if(MACRO.includes(kind)){
+    const group=macroGroup(state[kind]?.items?.[key]);
+    return RATE_GROUPS.includes(group)?RATE_CAT:'macro:'+group;
+  }
   return marketCat(state.market?.items?.[key]);
 }
 function currentItem(){
@@ -416,6 +416,7 @@ function initControls(){
   window.addEventListener('resize',()=>{
     renderCombo();
     const cols=(getComputedStyle(id('currency-grid')).gridTemplateColumns||'').split(' ').length;
+    if(state.cat===RATE_CAT){if(state.rates.view==='trend')renderRates();return}
     if(cols!==lastCols&&state.cat!==ETF_CAT){lastCols=cols;renderTiles()}
   });
   const canvas=id('combo-chart');
@@ -450,11 +451,23 @@ function selectCategory(cat){
   if(!categories().some(c=>c.id===cat))cat=HOME_CAT;
   state.cat=cat;state.expanded=false;lastSub[groupOf(cat)]=cat;state.realtySido=null;
   renderCategories();renderStatus();renderEtf();
+  if(cat===RATE_CAT){renderTiles();return}
   const items=itemsOf(cat);
   if(items.length && !items.some(i=>i.kind===state.sel.kind&&i.id===state.sel.id))selectItem(items[0]);
   else renderTiles();
 }
 function selectItem(item){
+  if(state.cat===RATE_CAT&&catOfSel(item.kind,item.id)===RATE_CAT){
+    const group=macroGroup(state[item.kind]?.items?.[item.id]);
+    const R=state.rates;
+    const meta=state[item.kind]?.items?.[item.id];
+    R.view=group==='예금·대출 금리'?(rateLoan(meta?.kind)?'loan':'deposit'):'trend';
+    if(RATE_KINDS.some(([kind])=>kind===meta?.kind))R.kind=meta.kind;
+    const main=RATE_COUNTRIES.some(s=>s.kind===item.kind&&s.key===item.id);
+    R.market=main||R.view!=='trend'?'':item.kind+':'+item.id;
+    renderRates();
+    return;
+  }
   state.sel={kind:item.kind,id:item.id};state.hoverP=null;state.data=null;
   const t=targetValue();
   id('target-input').value=t?String(t):'';
@@ -597,7 +610,15 @@ function renderTiles(){
     incLoad().then(renderInc);return;
   }
   id('rate-section').hidden=state.cat!==RATE_CAT;
-  if(state.cat===RATE_CAT)renderRates();
+  if(state.cat===RATE_CAT){
+    for(const section of ['rmap-section','pmap-section','combo-section','hub-section','smap-section','currency-grid'])id(section).hidden=true;
+    document.querySelector('.target-panel').hidden=true;
+    renderMetricBar();id('list-more').hidden=true;id('list-unit').hidden=true;
+    id('list-title').textContent='금융 시장 · 금리';
+    id('list-desc').textContent='';
+    renderRates();
+    return;
+  }
   const hb=String(state.cat).startsWith('hub:');
   id('hub-section').hidden=!hb;
   if(hb){
@@ -658,8 +679,6 @@ function renderTiles(){
     ?MACRO_DESC+` 한국은행 지표(수출입·경상수지 등) 뒤에 관세청 첨단산업 수출입이 이어집니다. 첨단산업 칸은 관세청 품목별·국가별 수출입실적(모든 나라·모든 품목)을 HS 품목번호로 묶어 더한 월간 값입니다(단위 억 달러). 반도체는 HS 8541·8542(태양전지 제외), 반도체 제조장비 8486, 디스플레이 8524·9013.80·9013.90, 이차전지 8507.60, 전기차 8703.80, 의약품·바이오 3002·3004, 컴퓨터 8471, 통신기기 8517, 산업용 로봇 8479.50, 항공기·드론·부품 8802·8803·8806·8807, 의료기기 9018·9019·9021·9022입니다. HS 개정(2007·2012·2017·2022)으로 번호가 바뀐 품목은 오래된 구간이 작게 잡힐 수 있습니다(디스플레이·전기차 등). 수출·수입 합계는 모든 나라를 다 받은 해만 보입니다${state.customs?.complete_years?.length?` (현재 ${state.customs.complete_years[0]}~${state.customs.complete_years.at(-1)}년)`:''}.`
     :state.cat.startsWith('macro:생활 물가 ')
     ?'KAMIS가 매일 조사하는 전국 평균 소매가격(상품 등급)입니다. 품목은 통계청 소비자물가지수의 농축수산물 대표품목과 맞춘 30개입니다. 개수로 파는 품목은 공시 단위(1포기·10개 등) 그대로이고 kg으로 바꾸지 않았습니다. 변동은 그날 값과 KAMIS가 함께 주는 1년 전 값 등을 비교합니다. 도매가격과 경매가(가격 사다리)는 다음 단계에서 붙입니다.'
-    :state.cat===RATE_CAT
-    ?`위쪽 표는 은행·저축은행(금융감독원 비교공시, 하루 한 번)과 신협·새마을금고(하루 한 번)의 같은 기간 금리를 나란히 놓습니다. 그래프는 한국은행 예금은행 가중평균금리(월별) 위에 은행별 공시 금리를 점으로 겹칩니다. 아래 칸은 대표 통계입니다. 칸을 누르면 맨 아래 그래프가 그 항목으로 바뀝니다.`
     :state.cat.startsWith('macro:')
     ?MACRO_DESC
     :fx
@@ -975,179 +994,366 @@ function renderStockList(rows,iC,iN,iP,iF,iA,detail){
   }
   const p=document.createElement('p');p.className='rmap-note';p.textContent='☆를 누르면 관심 종목이 되어 목록 맨 위에 옵니다(이 브라우저에만 저장). 일별 그래프는 시가총액 상위 500개와 기본 관심 종목에 있습니다.';box.appendChild(p);
 }
-// ---------------- 예금·대출 금리 (2026-11-27) ----------------
-// 은행·저축은행(금감원 finlife) · 신협·새마을금고(deposit) · 한국은행 예금은행 가중평균금리(ECOS 월별)를 한 화면에서 비교한다.
-// 비교 표: 같은 상품·기간 기준 / 그래프: ECOS 월별 선 위에 finlife 금융회사별 금리 분포 / 순위 / 가입 금액별 보기(정기예금)
-const RATE_CAT='macro:예금·대출 금리', RATE_LABEL='예금대출 상품';
+// ---------------- 금리 ----------------
+const RATE_CAT='macro:예금·대출 금리', RATE_LABEL='금리';
+const RATE_GROUPS=['한국 금리','미국 금리','중국 금리','예금·대출 금리'];
 const RATE_KINDS=[['dep','정기예금'],['sav','정기적금'],['mort','주택담보대출'],['rent','전세자금대출'],['credit','신용대출']];
-const RATE_ECOS={dep:'bank_dep_time',sav:'bank_dep_installment',mort:'bank_loan_mort',rent:'bank_loan_rent',credit:'bank_loan_credit'};
-const RATE_INST=[['bank','은행','finlife'],['sb','저축은행','finlife'],['cu','신협','deposit'],['kfcc','새마을금고','deposit']];
-const RATE_AMTS=[[10000000,'1천만 원'],[50000000,'5천만 원'],[100000000,'1억 원']];
-state.rates={kind:'dep',grp:'bank',term:12,sub:'F',amt:10000000,rank:null,amounts:null,loaded:false,series:{},set:'g'};   // set: g 일반 상품(누구나 가입·이벤트형 아님, 기본) / all 전체 (2026-11-28)
-const rateLoan=k=>k==='mort'||k==='rent'||k==='credit';
-const rateSubs=k=>k==='credit'?[['avg','평균']]:rateLoan(k)?[['F','고정'],['C','변동']]:[[6,'6개월'],[12,'12개월'],[24,'24개월']];
-function rateVal(src,key){const m=state[src]?.items?.[key];return m&&m.last?m.last[1]:null}
-// 일반 상품 값이 있으면 그 이름(bankg_·sbg_·cug_·kfccg_), 없으면(대출·아직 안 만든 날) 전체 값 이름
-// 새마을금고는 '일반'일 때 지역 금고만(kfccr_, 직장 금고 뺌) 값을 쓴다 (2026-11-28 deposit v0.6)
-function rateKey(src,g,rest){if(state.rates.set==='g'){if(g==='kfcc'){const r=`kfccr_${rest}`;if(state[src]?.items?.[r])return r}const k=`${g}g_${rest}`;if(state[src]?.items?.[k])return k}return `${g}_${rest}`}
-function rateTop(src,key){const t=state[src]?.items?.[key]?.top;if(!t)return '';const lim=t.event?'이벤트형':(t.restricted&&t.restricted.length?'대상 제한: '+t.restricted.join('·'):'누구나 가입');return `${t.co} ${String(t.product||'').replace(/\s+/g,' ')} (${lim})`}
-function rateN(src,key){return state[src]?.items?.[key]?.n??null}
-const rateFmt=v=>v==null?'–':Number(v).toFixed(2);
-function rateEl(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
+const RATE_INST=[['bank','은행'],['sb','저축은행']];
+const RATE_AMTS=[[0,'금액 전체'],[10000000,'1천만 원'],[50000000,'5천만 원'],[100000000,'1억 원']];
+const RATE_COUNTRIES=[
+  {country:'한국',kind:'ecos',key:'base_rate',color:'#175ac4'},
+  {country:'미국',kind:'fred',key:'fedfunds',color:'#087f73'},
+  {country:'중국',kind:'china',key:'policy_rate',color:'#a45214'},
+];
+state.rates={view:'trend',kind:'dep',grp:'all',term:12,sub:'F',amt:0,rank:null,amounts:null,loading:null,
+  series:new Map(),set:'g',years:3,market:''};
+const rateLoan=k=>['mort','rent','credit'].includes(k);
+const rateSubs=k=>k==='credit'?[['avg','전월 평균']]:rateLoan(k)?[['F','고정'],['C','변동']]:[[6,'6개월'],[12,'12개월'],[24,'24개월']];
+const rateFmt=v=>v==null?'–':Number(v).toFixed(2)+'%';
+function rateEl(tag,cls,text){
+  const e=document.createElement(tag);
+  if(cls)e.className=cls;
+  if(text!=null)e.textContent=text;
+  return e;
+}
 function rateBtns(list,cur,on){
   const w=rateEl('div','rate-btns');
-  for(const [v,label] of list){const b=rateEl('button','rate-btn'+(String(v)===String(cur)?' on':''),label);b.type='button';b.addEventListener('click',()=>on(v));w.appendChild(b)}
+  for(const [v,label] of list){
+    const b=rateEl('button','rate-btn'+(String(v)===String(cur)?' on':''),label);
+    b.type='button';b.setAttribute('aria-pressed',String(v)===String(cur)?'true':'false');
+    b.addEventListener('click',()=>{
+      const i=[...w.children].indexOf(b);
+      const group=w.dataset.rateControl;
+      on(v);
+      if(group)document.querySelector('#rate-section [data-rate-control="'+group+'"]')?.children[i]?.focus({preventScroll:true});
+    });
+    w.appendChild(b);
+  }
   return w;
 }
-async function rateLoad(){
-  if(state.rates.loaded)return;
-  state.rates.loaded=true;
-  const [rk,am]=await Promise.allSettled([requestJSON('./data/finlife/rank.json'),requestJSON('./data/finlife/amounts.json')]);
-  state.rates.rank=rk.status==='fulfilled'?rk.value:null;
-  state.rates.amounts=am.status==='fulfilled'?am.value:null;
+function rateControl(name,list,cur,on){
+  const buttons=rateBtns(list,cur,on);
+  buttons.dataset.rateControl=name;
+  buttons.setAttribute('role','group');buttons.setAttribute('aria-label',name);
+  return buttons;
 }
-async function rateSeries(kind,key){
-  const k=kind+'/'+key;
-  if(!(k in state.rates.series)){
-    try{state.rates.series[k]=(await requestJSON(`./data/${kind}/${key}.json`)).daily||[]}catch(_){state.rates.series[k]=[]}
+function rateLoad(){
+  const R=state.rates;
+  if(!R.loading){
+    const loading=Promise.allSettled([requestJSON('./data/finlife/rank.json'),requestJSON('./data/finlife/amounts.json')]).then(([rank,amounts])=>{
+      if(R.loading!==loading)return;
+      R.rank=rank.status==='fulfilled'?rank.value:null;
+      R.amounts=amounts.status==='fulfilled'?amounts.value:null;
+    });
+    R.loading=loading;
   }
-  return state.rates.series[k];
+  return R.loading;
 }
-async function renderRates(){
-  const box=id('rate-section');box.replaceChildren();
-  await rateLoad();
-  const R=state.rates,loan=rateLoan(R.kind);
-  if(!loan&&!rateSubs(R.kind).some(([v])=>v===R.term))R.term=12;
-  if(loan&&!rateSubs(R.kind).some(([v])=>v===R.sub))R.sub=rateSubs(R.kind)[0][0];
-  box.appendChild(rateBtns(RATE_KINDS,R.kind,v=>{R.kind=v;renderRates()}));
-  if(!loan)box.appendChild(rateBtns([['g','일반 상품'],['all','전체 상품']],R.set,v=>{R.set=v;renderRates()}));
-  // 1. 비교 표
-  state.rates._tops=[];
-  const tbl=rateEl('table','rate-table');const head=rateEl('tr');head.appendChild(rateEl('th',null,''));
-  const cols=rateSubs(R.kind);for(const [,l] of cols)head.appendChild(rateEl('th',null,l));tbl.appendChild(head);
-  for(const [g,label,src] of RATE_INST){
-    if(loan&&src==='deposit')continue;                      // 신협·새마을금고는 예·적금만
-    const tr=rateEl('tr');tr.appendChild(rateEl('th',null,label));let any=false;
-    const tops=[];
-    for(const [sub] of cols){
-      const base=rateKey(src,g,`${R.kind}${sub}_mean`).replace(/_mean$/,'');const td=rateEl('td');
-      const mean=rateVal(src,base+'_mean');
-      if(mean!=null)any=true;
-      const med=rateVal(src,base+'_median');
-      const medFirst=g==='kfcc'&&base.startsWith('kfccr_')&&med!=null;   // 새마을금고 지역 금고: 굵은 글씨는 중앙값
-      td.appendChild(rateEl('b',null,rateFmt(medFirst?med:mean)));
-      const parts=[];
-      if(medFirst){if(mean!=null)parts.push('평균 '+rateFmt(mean))}else if(med!=null)parts.push('중앙 '+rateFmt(med));
-      if(loan){const lo=rateVal(src,base+'_min'),hi=rateVal(src,base+'_max');if(lo!=null)parts.push(`${rateFmt(lo)}~${rateFmt(hi)}`)}
-      else{const hi=rateVal(src,base+'_max');if(hi!=null)parts.push('최고 '+rateFmt(hi));const tp=rateTop(src,base+'_max');if(tp&&sub===12)tops.push(`${label} 12개월 최고 ${rateFmt(hi)}%: ${tp}`)}
-      if(!loan&&g==='kfcc'&&sub===12)parts.push(base.startsWith('kfccr_')?'지역 금고 중앙값 · 우대금리 공시 없음':'우대금리 공시 없음');
-      const n=rateN(src,base+'_mean');if(n)parts.push(n+'곳');
-      if(parts.length)td.appendChild(rateEl('small',null,parts.join(' · ')));
-      tr.appendChild(td);
+function rateSeries(file){
+  const cache=state.rates.series;
+  if(!cache.has(file))cache.set(file,requestJSON(file).then(data=>data.daily||[]).catch(()=>[]));
+  return cache.get(file);
+}
+function rateMonthly(rows){
+  const months=new Map();
+  for(const [date,value] of rows){
+    if(typeof date!=='string'||!Number.isFinite(value))continue;
+    const month=date.slice(0,7);
+    if(!months.has(month)||months.get(month)[0]<date)months.set(month,[date,value]);
+  }
+  return months;
+}
+function rateTrendChart(host,series,years,unit){
+  const plotted=series.map(s=>({...s,months:rateMonthly(s.rows)})).filter(s=>s.months.size);
+  const last=plotted.flatMap(s=>[...s.months.keys()]).sort().at(-1);
+  if(!last){host.replaceChildren(rateEl('p','rate-empty','금리 추이 자료를 아직 받지 못했습니다.'));return}
+  const [year,month]=last.split('-').map(Number);
+  const months=Array.from({length:years*12},(_,i)=>new Date(Date.UTC(year,month-years*12+i,1)).toISOString().slice(0,7));
+  const values=plotted.flatMap(s=>months.map(m=>s.months.get(m)?.[1])).filter(Number.isFinite);
+  const lo=Math.floor(Math.min(...values)),hi=Math.max(lo+1,Math.ceil(Math.max(...values)));
+  const W=Math.max(300,Math.min(940,host.clientWidth||700)),H=W<500?225:294,L=37,T=13,R=14,B=31;
+  const x=i=>L+(W-L-R)*i/(months.length-1);
+  const y=v=>T+(H-T-B)*(hi-v)/(hi-lo);
+  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+  svg.setAttribute('viewBox','0 0 '+W+' '+H);
+  svg.setAttribute('class','rates-trend-svg');svg.setAttribute('role','img');
+  svg.setAttribute('aria-label','금리 월별 마지막 관측값 추이');
+  function mark(tag,attrs,label){
+    const node=document.createElementNS(svg.namespaceURI,tag);
+    for(const [key,val] of Object.entries(attrs))node.setAttribute(key,val);
+    if(label!=null)node.textContent=label;
+    svg.appendChild(node);return node;
+  }
+  for(let i=0;i<=4;i++){
+    const v=lo+(hi-lo)*i/4;
+    mark('line',{x1:L,x2:W-R,y1:y(v),y2:y(v),class:'rate-grid'});
+    mark('text',{x:L-5,y:y(v)+4,'text-anchor':'end',class:'rate-ax'},Number(v.toFixed(2))+unit);
+  }
+  const tickCount=W<500?4:6;
+  for(let i=0;i<=tickCount;i++){
+    const idx=Math.round((months.length-1)*i/tickCount);
+    mark('text',{x:x(idx),y:H-9,'text-anchor':i===0?'start':i===tickCount?'end':'middle',class:'rate-ax'},months[idx].slice(2).replace('-','.'));
+  }
+  for(const s of plotted){
+    let drawing=false,d='';
+    const coords=[];
+    months.forEach((m,i)=>{
+      const v=s.months.get(m)?.[1];
+      if(v==null){drawing=false;return}
+      d+=(drawing?'L':'M')+x(i).toFixed(2)+','+y(v).toFixed(2);
+      drawing=true;coords.push([x(i),y(v)]);
+    });
+    mark('path',{d,fill:'none',stroke:s.color,'stroke-width':2.6,'stroke-linejoin':'round','stroke-dasharray':s.dash||''});
+    if(coords.length){
+      const [cx,cy]=coords.at(-1);
+      mark('circle',{cx,cy,r:4,fill:s.color,stroke:'white','stroke-width':1.3});
     }
-    if(any||src==='finlife')tbl.appendChild(tr);
-    state.rates._tops=(state.rates._tops||[]).concat(tops);
   }
-  const ek=RATE_ECOS[R.kind],em=state.ecos?.items?.[ek];
-  box.appendChild(rateEl('h3','rate-h',loan?'금융회사별 전월 평균 대출금리 비교 (연 %)':'같은 기간 기본금리 비교 (연 %)'));
-  box.appendChild(tbl);
-  const note=rateEl('p','rmap-note');
-  note.textContent=(loan?'금융회사마다 상품의 전월 취급 평균금리를 평균해 대표값으로 잡고, 그 평균(굵은 글씨)·중앙값·최저~최고를 냅니다. 주택담보대출은 아파트·분할상환만입니다. '
-    :'금융회사(조합·금고)마다 같은 기간에서 가장 높은 기본금리를 대표값으로 잡고, 그 평균(굵은 글씨)·중앙값·최고값을 냅니다. 특판·이벤트 상품은 뺍니다. ')
-    +(em?.last?`한국은행 예금은행 평균(신규취급액, ${String(em.last[0]).slice(0,7)}): ${rateFmt(em.last[1])}%.`:'');
-  box.appendChild(note);
-  if(!loan){
-    const tn=rateEl('p','rmap-note');
-    tn.textContent=(R.set==='g'?'일반 상품: 누구나 가입할 수 있고 이벤트형이 아닌 상품만 셉니다(나이·첫 거래·서민 전용 등 대상 제한 상품과 경기 성과·판매기간 한정 같은 이벤트형 상품 제외). 신협은 상품 이름으로만 가립니다. 새마을금고는 직장 금고(임직원만 이용)를 뺀 지역 금고만 세고, 굵은 글씨가 중앙값입니다. '
-      :'전체 상품: 대상 제한·이벤트형 상품도 포함합니다. ')+(state.rates._tops.length?'최고값 상품 — '+state.rates._tops.join(' / '):'');
-    box.appendChild(tn);
+  const ruler=mark('line',{y1:T,y2:H-B,class:'rates-ruler'});
+  const dots=plotted.map(s=>mark('circle',{r:4.5,fill:s.color,stroke:'white','stroke-width':1.8}));
+  const readout=rateEl('output','rates-readout');
+  const slider=rateEl('input','rates-date');
+  slider.type='range';slider.min=0;slider.max=months.length-1;
+  slider.setAttribute('aria-label','기준 월');
+  function pick(i){
+    const m=months[i];
+    slider.value=i;slider.setAttribute('aria-valuetext',m);
+    ruler.setAttribute('x1',x(i));ruler.setAttribute('x2',x(i));
+    readout.replaceChildren(rateEl('b',null,m));
+    plotted.forEach((s,j)=>{
+      const v=s.months.get(m)?.[1];
+      const dot=dots[j];
+      dot.style.display=v==null?'none':'';
+      if(v!=null){dot.setAttribute('cx',x(i));dot.setAttribute('cy',y(v))}
+      const label=rateEl('span',null,s.country+' '+(v==null?'–':v.toFixed(2)+unit));
+      label.style.setProperty('--rate-color',s.color);
+      readout.appendChild(label);
+    });
   }
-  // 1-2. 출처마다 공시하는 항목 (2026-11-27 점검: 새마을금고 금리 화면은 기본이율만 공시). ○ 있음, △ 글에서 찾을 때만
+  function pickPointer(event){
+    const rect=svg.getBoundingClientRect();
+    if(!rect.width)return;
+    const pos=(event.clientX-rect.left)*W/rect.width;
+    pick(Math.min(months.length-1,Math.max(0,Math.round((months.length-1)*(pos-L)/(W-L-R)))));
+  }
+  slider.addEventListener('input',()=>pick(Number(slider.value)));
+  svg.addEventListener('pointermove',event=>{if(event.pointerType==='mouse')pickPointer(event)});
+  svg.addEventListener('click',pickPointer);
+  host.replaceChildren(svg,slider,readout);
+  pick(months.length-1);
+}
+function rateRows(kind,term,set,group,amount=0){
+  const {rank,amounts}=state.rates;
+  const loan=rateLoan(kind);
+  return RATE_INST.filter(([id])=>group==='all'||group===id).flatMap(([id,sector])=>{
+    if(amount){
+      return (amounts?.items?.[id]?.[term]?.[amount]?.top||[]).map(([company,product,value,preferred,limit,min,eligibility])=>({
+        company,product,value,preferred,sector,limit,min,eligibility,
+      }));
+    }
+    const key=id+(!loan&&set==='g'?'g':'')+'_'+kind+term;
+    return (rank?.items?.[key]||[]).map(([company,value,preferred,product])=>({company,value,preferred,product,sector}));
+  }).filter(r=>Number.isFinite(r.value)).sort((a,b)=>loan?a.value-b.value:b.value-a.value);
+}
+function rateSummaryCards(box){
+  const cards=rateEl('div','rates-cards');
+  for(const s of RATE_COUNTRIES){
+    const m=state[s.kind]?.items?.[s.key];
+    const card=rateEl('div','rates-card');
+    card.style.setProperty('--rate-color',s.color);
+    card.append(rateEl('strong',null,s.country),rateEl('b',null,rateFmt(m?.last?.[1])),
+      rateEl('span',null,m?.name||'자료 대기'),rateEl('small',null,m?.last?.[0]||''));
+    cards.appendChild(card);
+  }
+  box.appendChild(cards);
+}
+function renderRateTrend(box,active){
+  const R=state.rates;
+  rateSummaryCards(box);
+  const market=rateEl('select','rates-select');
+  market.setAttribute('aria-label','비교할 시장금리');
+  market.append(new Option('한국·미국·중국 대표 금리',''));
+  const instruments=itemsOf(RATE_CAT).filter(item=>!RATE_COUNTRIES.some(s=>s.kind===item.kind&&s.key===item.id)
+    &&!['finlife','deposit'].includes(item.kind)&&macroGroup(state[item.kind]?.items?.[item.id])!=='예금·대출 금리');
+  for(const item of instruments)market.append(new Option(item.title||item.name,item.kind+':'+item.id));
+  market.value=R.market;
+  market.addEventListener('change',()=>{R.market=market.value;renderRates();id('rate-section').querySelector('.rates-select')?.focus({preventScroll:true})});
+  const controls=rateEl('div','rates-controls');
+  controls.append(market,rateControl('조회 기간',[[1,'1년'],[3,'3년'],[5,'5년']],R.years,v=>{R.years=v;renderRates()}));
+  box.appendChild(controls);
+  const chart=rateEl('div','rates-chart');
+  chart.append(rateEl('p','rate-empty','금리 추이를 불러오는 중…'));
+  box.append(chart,rateEl('p','rates-caption','월별 마지막 관측값 · '+(R.market?'선택 지표의 게시 자료':'출처 한국은행 ECOS · FRED')));
+  const selected=instruments.find(i=>i.kind+':'+i.id===R.market);
+  const tracks=selected?[{country:selected.name,color:'#175ac4',file:selected.file}]:RATE_COUNTRIES.map((s,i)=>({
+    ...s,dash:['','6 3','2 3'][i],file:'./data/'+s.kind+'/'+s.key+'.json',
+  }));
+  Promise.all(tracks.map(async s=>({...s,rows:await rateSeries(s.file)}))).then(series=>{
+    if(!active())return;
+    rateTrendChart(chart,series,R.years,selected?.unit||'%');
+  });
+  const links=rateEl('div','rates-shortcuts');
+  for(const [view,kind,term,label] of [
+    ['deposit','dep',12,'12개월 정기예금 · 기본금리 상위'],['loan','mort','F','고정 주택담보대출 · 전월 평균 낮은 순'],
+  ]){
+    const button=rateEl('button','rates-shortcut');
+    button.type='button';button.append(rateEl('span',null,label));
+    button.addEventListener('click',()=>{
+      Object.assign(R,{view,kind,grp:'all',term:12,sub:'F',set:'g',amt:0});renderRates();
+      id('rate-section').querySelector('.rates-nav button[aria-pressed="true"]')?.focus({preventScroll:true});
+    });
+    links.appendChild(button);
+    rateLoad().then(()=>{
+      if(!active())return;
+      const best=rateRows(kind,term,'g','all')[0];
+      if(best)button.append(rateEl('b',null,rateFmt(best.value)),rateEl('small',null,best.company+(view==='deposit'&&best.product?' · '+best.product:'')));
+    });
+  }
+  box.appendChild(links);
+}
+function rateProductChart(box,rows,loan){
+  const R=state.rates;
+  if(!rows.length){box.append(rateEl('p','rate-empty','선택한 조건의 공개 순위 자료가 없습니다.'));return}
+  const top=rows.slice(0,15);
+  const values=top.flatMap(r=>[r.value,r.preferred]).filter(Number.isFinite);
+  const min=Math.floor(Math.min(...values)*2)/2,max=Math.max(min+.5,Math.ceil(Math.max(...values)*2)/2);
+  const pos=v=>100*(v-min)/(max-min)+'%';
+  const axis=rateEl('div','rates-rank-axis');
+  for(let i=0;i<=4;i++)axis.append(rateEl('span',null,Number((min+(max-min)*i/4).toFixed(2))+'%'));
+  const chart=rateEl('div','rates-rank');
+  const detail=rateEl('div','rates-product-detail');
+  detail.setAttribute('aria-live','polite');
+  const title=rateEl('h4',null);
+  const info=rateEl('p',null);
+  detail.append(title,info);
+  const buttons=[];
+  function select(row,i){
+    buttons.forEach((button,j)=>button.setAttribute('aria-pressed',String(i===j)));
+    title.textContent=row.company+(row.product?' · '+row.product:'');
+    const terms=[row.sector,(loan?'전월 취급 평균 ':'기본금리 ')+rateFmt(row.value)];
+    if(Number.isFinite(row.preferred))terms.push('우대 적용 시 최고 '+rateFmt(row.preferred));
+    if(row.min)terms.push('최소 '+row.min.toLocaleString('ko-KR')+'원');
+    if(row.limit)terms.push('최고한도 '+row.limit.toLocaleString('ko-KR')+'원');
+    if(row.eligibility==='3')terms.push('가입 일부 제한');
+    if(!loan&&Number.isFinite(row.preferred)&&row.preferred>row.value)terms.push('우대조건은 금융회사 공시에서 확인');
+    info.textContent=terms.join(' · ');
+  }
+  top.forEach((row,i)=>{
+    const button=rateEl('button','rates-rank-row');
+    button.type='button';button.hidden=i>=8;
+    const name=rateEl('span','rates-rank-name');
+    name.append(rateEl('b',null,row.company),rateEl('small',null,loan?row.sector:[row.sector,row.product].filter(Boolean).join(' · ')));
+    const track=rateEl('span','rates-rank-track');track.setAttribute('aria-hidden','true');
+    const base=rateEl('span','rates-rank-dot');
+    base.style.left=pos(row.value);
+    if(Number.isFinite(row.preferred)&&row.preferred!==row.value){
+      const line=rateEl('span','rates-rank-segment');
+      line.style.left=pos(Math.min(row.value,row.preferred));
+      line.style.right='calc(100% - '+pos(Math.max(row.value,row.preferred))+')';
+      const dot=rateEl('span','rates-rank-dot preferred');dot.style.left=pos(row.preferred);
+      track.append(line,dot);
+    }
+    track.appendChild(base);
+    const number=rateEl('span','rates-rank-value');
+    number.append(rateEl('b',null,rateFmt(row.value)));
+    if(Number.isFinite(row.preferred)&&row.preferred!==row.value)number.append(rateEl('small',null,'최고 '+rateFmt(row.preferred)));
+    button.addEventListener('click',()=>select(row,i));
+    button.append(name,track,number);buttons.push(button);chart.appendChild(button);
+  });
+  box.append(axis,chart);
+  if(buttons.length>8){
+    const more=rateEl('button','rate-btn rates-rank-more','순위 더 보기');
+    more.type='button';more.setAttribute('aria-expanded','false');
+    more.addEventListener('click',()=>{
+      const open=more.getAttribute('aria-expanded')==='false';
+      more.setAttribute('aria-expanded',String(open));
+      more.textContent=open?'순위 접기':'순위 더 보기';
+      buttons.slice(8).forEach(b=>{b.hidden=!open});
+      if(!open&&buttons.slice(8).some(b=>b.getAttribute('aria-pressed')==='true'))select(top[0],0);
+    });
+    box.appendChild(more);
+  }
+  box.appendChild(detail);
+  select(top[0],0);
+}
+function rateCoopSummary(box){
+  const R=state.rates;
+  const stats=state.deposit?.items;
+  const groups=[['신협',R.set==='g'?'cug':'cu'],['새마을금고',R.set==='g'?'kfccr':'kfcc']];
+  const rows=groups.map(([name,key])=>[name,stats?.[key+'_'+R.kind+R.term+'_median'],stats?.[key+'_'+R.kind+R.term+'_max']])
+    .filter(([,median,max])=>median?.last||max?.last);
+  if(!rows.length)return;
+  const details=rateEl('details','rates-source');
+  details.append(rateEl('summary',null,'신협·새마을금고 권역 요약'));
+  for(const [name,median,max] of rows){
+    details.append(rateEl('p',null,name+' · 중앙값 '+rateFmt(median?.last?.[1])+' · 최고 '+rateFmt(max?.last?.[1])+
+      ' · '+(median?.last?.[0]||max?.last?.[0]||'')));
+  }
+  details.append(rateEl('p',null,'조합·금고별 대표 기본금리 집계 · 가입 요건과 적용 금리는 해당 기관 공시 확인'));
+  box.appendChild(details);
+}
+function renderRateProducts(box,active){
+  const R=state.rates,loan=R.view==='loan';
+  if(loan!==rateLoan(R.kind))R.kind=loan?'mort':'dep';
+  const types=RATE_KINDS.filter(([k])=>rateLoan(k)===loan);
+  const sub=rateSubs(R.kind);
+  if(loan&&!sub.some(([k])=>k===R.sub))R.sub=sub[0][0];
+  const filters=rateEl('div','rates-controls');
+  filters.append(rateControl('상품 유형',types,R.kind,v=>{R.kind=v;renderRates()}));
+  if(sub.length>1)filters.append(rateControl(loan?'금리 유형':'만기',sub,loan?R.sub:R.term,v=>{if(loan)R.sub=v;else R.term=v;renderRates()}));
+  filters.append(rateControl('금융권',[['all','은행·저축은행'],...RATE_INST],R.grp,v=>{R.grp=v;renderRates()}));
+  box.appendChild(filters);
   if(!loan){
+    const options=rateEl('div','rates-controls');
+    options.append(rateControl('가입 대상',[['g','일반 상품'],['all','전체 상품']],R.set,v=>{R.set=v;R.amt=0;renderRates()}));
+    if(R.kind==='dep'&&R.set==='g')options.append(rateControl('가입 금액',RATE_AMTS,R.amt,v=>{R.amt=v;renderRates()}));
+    box.appendChild(options);
+  }
+  const stage=rateEl('div','rates-product-stage');
+  stage.append(rateEl('p','rate-empty','공시 순위를 불러오는 중…'));
+  box.appendChild(stage);
+  rateLoad().then(()=>{
+    if(!active())return;
+    const amount=!loan&&R.kind==='dep'&&R.set==='g'?R.amt:0;
+    const rows=rateRows(R.kind,loan?R.sub:R.term,R.set,R.grp,amount);
+    const label=types.find(([k])=>k===R.kind)[1];
+    const qualifier=loan?(sub.length>1?sub.find(([k])=>k===R.sub)[1]+' · ':''):R.term+'개월 ';
+    const date=(amount?R.amounts:R.rank)?.day;
+    stage.replaceChildren(rateEl('h3','rates-heading',qualifier+label));
+    stage.append(rateEl('p','rates-caption',(loan?'전월 취급 평균이 낮은 금융회사 순':'● 기본금리 높은 순 · ○ 우대 적용 시 최고금리')+(date?' · 공시 자료 '+date:'')));
+    rateProductChart(stage,rows,loan);
+    if(!loan)rateCoopSummary(stage);
+    const details=rateEl('details','rates-source');
+    details.append(rateEl('summary',null,'자료 범위와 공시 항목'));
+    details.append(rateEl('p',null,loan
+      ?'금융감독원 비교공시의 금융회사별 상품 전월 취급 평균금리를 평균한 값입니다. 주택담보대출은 아파트·분할상환 기준입니다.'
+      :amount?'금융감독원 비교공시의 가입 금액별 상품 목록입니다. 최소금액은 공시의 기타 유의사항에서 확인된 항목입니다.'
+        :'금융감독원 비교공시에서 금융회사별로 같은 만기의 기본금리가 가장 높은 대표 상품을 보여 줍니다.'));
+    if(!loan)appendRateAvailability(details);
+    stage.appendChild(details);
+  });
+}
+function renderRates(){
+  const root=id('rate-section'),R=state.rates;
+  const box=rateEl('div','rates-dashboard');
+  root.replaceChildren(box);
+  const active=()=>box.isConnected&&state.cat===RATE_CAT;
+  const nav=rateControl('금리 화면',[['trend','금리 동향'],['deposit','예금·적금 비교'],['loan','대출 비교']],R.view,v=>{R.view=v;renderRates()});
+  nav.classList.add('rates-nav');
+  box.appendChild(nav);
+  if(R.view==='trend')renderRateTrend(box,active);
+  else renderRateProducts(box,active);
+}
+
+function appendRateAvailability(details){
     const F=[['기본금리','○','○','○','○'],['최고(우대)금리','○','○','○','공시 없음'],['최고한도','○','○','○','공시 없음'],['가입대상','○','○','○','공시 없음'],
       ['우대조건','○','○','○','공시 없음'],['단리·복리','○','○','△','공시 없음'],['만기 후 이자율','○','○','○','확인 중'],['최소 가입 금액','△','△','△','공시 없음']];
     const t2=rateEl('table','rate-table rate-avail');const h2=rateEl('tr');for(const c of ['항목','은행','저축은행','신협','새마을금고'])h2.appendChild(rateEl('th',null,c));t2.appendChild(h2);
     for(const r of F){const tr=rateEl('tr');tr.appendChild(rateEl('th',null,r[0]));for(const v of r.slice(1)){const td=rateEl('td',v==='공시 없음'?'na':v==='확인 중'?'tbd':'',v);tr.appendChild(td)}t2.appendChild(tr)}
-    box.appendChild(rateEl('h3','rate-h','출처마다 공시하는 항목'));box.appendChild(t2);
-    box.appendChild(rateEl('p','rmap-note','○ 공시 있음 · △ 기타 유의사항 글에 적힌 경우만 · 공시 없음: 그 기관 공시 화면에 항목이 없음. 신협 상세 항목은 주 1회(일요일) 저장합니다. 새마을금고 최고(우대)금리가 비는 것은 금고 금리 화면에 기본이율만 공시되기 때문입니다.'));
-  }
-  // 2. 그래프: ECOS 월별 선 + finlife 분포
-  box.appendChild(rateEl('h3','rate-h','한국은행 월별 평균 위에 은행 상품 금리 분포'));
-  const chart=rateEl('div','rate-chart');box.appendChild(chart);
-  const sub=loan?R.sub:12;
-  const fk=rateKey('finlife','bank',`${R.kind}${sub}_mean`).replace(/_mean$/,'');
-  const [eco,fm,fhi,flo]=await Promise.all([rateSeries('ecos',ek),rateSeries('finlife',fk+'_mean'),rateSeries('finlife',fk+'_max'),rateSeries('finlife',fk+(loan?'_min':'_median'))]);
-  const dots=(R.rank?.items?.[fk]||R.rank?.items?.[`bank_${R.kind}${sub}`]||[]).map(r=>r[1]).filter(v=>v!=null);
-  chart.appendChild(rateSvg(eco,fm,fhi,flo,dots,R.rank?.day,loan,chart.clientWidth));
-  box.appendChild(rateEl('p','rmap-note',`검은 선: 한국은행 예금은행 ${RATE_KINDS.find(k=>k[0]===R.kind)[1]} 가중평균금리(월별, 신규취급액). 파란 점선: 은행 공시 금리 평균(${loan?'전월 평균금리':'12개월 기본금리'}), 띠: ${loan?'최저~최고':'중앙값~최고'}. 오른쪽 끝 점: 최근 날짜의 은행별 금리(한 점이 한 은행). 한국은행 값은 실제 새로 맺은 계약의 평균이고, 공시 금리는 상품에 적힌 금리라 서로 다를 수 있습니다.`));
-  // 3. 순위
-  const ctl=rateEl('div','rate-ctl');
-  ctl.appendChild(rateBtns([['bank','은행'],['sb','저축은행']],R.grp,v=>{R.grp=v;renderRates()}));
-  ctl.appendChild(rateBtns(rateSubs(R.kind),loan?R.sub:R.term,v=>{loan?R.sub=v:R.term=Number(v);renderRates()}));
-  box.appendChild(rateEl('h3','rate-h',`${R.grp==='bank'?'은행':'저축은행'}별 순위 (${loan?'낮은 순':'높은 순'})`));
-  box.appendChild(ctl);
-  const rkey=`${R.grp}${!loan&&R.set==='g'?'g':''}_${R.kind}${loan?R.sub:R.term}`;
-  const rows=R.rank?.items?.[rkey]||R.rank?.items?.[`${R.grp}_${R.kind}${loan?R.sub:R.term}`]||[];
-  const list=rateEl('div','rate-rank');
-  if(!rows.length)list.appendChild(rateEl('p','rmap-note','아직 자료가 없습니다 (하루 한 번, 한국 시각 9시 이후에 받습니다).'));
-  rows.slice(0,15).forEach((r,i)=>{
-    const row=rateEl('div','rate-row');
-    row.append(rateEl('span','etf-rank',String(i+1)));
-    const nm=rateEl('span','rate-name');nm.append(rateEl('b',null,r[0]),rateEl('small',null,r[3]||''));row.append(nm);
-    row.append(rateEl('span','rate-v',rateFmt(r[1])));
-    row.append(rateEl('span','rate-v2',r[2]!=null?'최고 '+rateFmt(r[2]):''));
-    list.appendChild(row);
-  });
-  box.appendChild(list);
-  // 4. 가입 금액별 보기 (정기예금)
-  if(R.kind==='dep'){
-    box.appendChild(rateEl('h3','rate-h','가입 금액별 보기 (정기예금)'));
-    box.appendChild(rateBtns(RATE_AMTS,R.amt,v=>{R.amt=Number(v);renderRates()}));
-    const a=R.amounts?.items?.[R.grp]?.[String(R.term)]?.[String(R.amt)];
-    if(!a){box.appendChild(rateEl('p','rmap-note','아직 자료가 없습니다.'))}
-    else{
-      box.appendChild(rateEl('p','rate-amt-sum',`${RATE_AMTS.find(x=>x[0]===R.amt)[1]}을 ${R.term}개월 넣을 수 있는 ${R.grp==='bank'?'은행':'저축은행'} 상품 ${a.n}개 · 평균 ${rateFmt(a.mean)} · 중앙 ${rateFmt(a.median)} · 최고 ${rateFmt(a.max)}`));
-      const l2=rateEl('div','rate-rank');
-      a.top.forEach((r,i)=>{
-        const row=rateEl('div','rate-row');row.append(rateEl('span','etf-rank',String(i+1)));
-        const lim=r[4]?`한도 ${(r[4]/1e8>=1?(r[4]/1e8)+'억':(r[4]/1e4).toLocaleString('ko-KR')+'만')} 원`:'한도 없음';
-        const mn=r[5]?` · 최소 ${(r[5]/1e4).toLocaleString('ko-KR')}만 원`:'';
-        const nm=rateEl('span','rate-name');nm.append(rateEl('b',null,r[0]),rateEl('small',null,`${r[1]} · ${lim}${mn}${r[6]==='3'?' · 가입 일부 제한':''}`));row.append(nm);
-        row.append(rateEl('span','rate-v',rateFmt(r[2])),rateEl('span','rate-v2',r[3]!=null?'최고 '+rateFmt(r[3]):''));
-        l2.appendChild(row);
-      });
-      box.appendChild(l2);
-      box.appendChild(rateEl('p','rmap-note','최소 가입 금액은 상품의 기타 유의사항 글에서 찾은 값이라 빠지거나 틀릴 수 있습니다. 서민전용·특판 상품은 뺐습니다. 가입 전 금융회사 공시를 꼭 확인하세요.'));
-    }
-  }
-  box.appendChild(rateEl('p','rmap-note','출처: 금융감독원 금융상품 통합비교공시(은행·저축은행), 한국은행 ECOS(예금은행 가중평균금리), 신협중앙회·새마을금고중앙회(약관 미확인 자료, 요청 시 비공개).'));
+    details.appendChild(rateEl('h3','rate-h','출처마다 공시하는 항목'));details.appendChild(t2);
+    details.appendChild(rateEl('p','rmap-note','○ 공시 있음 · △ 기타 유의사항 글에 적힌 경우만 · 공시 없음: 그 기관 공시 화면에 항목이 없음. 신협 상세 항목은 주 1회(일요일) 저장합니다. 새마을금고 최고(우대)금리가 비는 것은 금고 금리 화면에 기본이율만 공시되기 때문입니다.'));
 }
-function rateSvg(eco,fm,fhi,flo,dots,day,loan,w){
-  const W=Math.round(Math.max(320,Math.min(760,w||640))),H=W<500?210:250,L=40,Rp=14,T=12,B=26;
-  const end=new Date(),start=new Date(end.getFullYear()-3,end.getMonth(),1);
-  const tx=d=>new Date(d).getTime();
-  const e=eco.filter(r=>tx(r[0])>=start.getTime());
-  const all=[...e.map(r=>r[1]),...fm.map(r=>r[1]),...fhi.map(r=>r[1]),...flo.map(r=>r[1]),...dots].filter(v=>v!=null);
-  const NS='http://www.w3.org/2000/svg';const svg=document.createElementNS(NS,'svg');svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.setAttribute('class','rate-svg');
-  if(!all.length){const t=document.createElementNS(NS,'text');t.setAttribute('x',W/2);t.setAttribute('y',H/2);t.setAttribute('text-anchor','middle');t.textContent='자료가 아직 없습니다';svg.appendChild(t);return svg}
-  let lo=Math.floor(Math.min(...all)*2)/2,hi=Math.ceil(Math.max(...all)*2)/2;if(hi-lo<1){hi+=0.5;lo-=0.5}
-  const x0=start.getTime(),x1=end.getTime()+20*864e5;
-  const X=t=>L+(t-x0)/(x1-x0)*(W-L-Rp),Y=v=>T+(hi-v)/(hi-lo)*(H-T-B);
-  const mk=(tag,at)=>{const n=document.createElementNS(NS,tag);for(const k in at)n.setAttribute(k,at[k]);svg.appendChild(n);return n};
-  for(let v=lo;v<=hi+1e-9;v+=hi-lo>4?1:0.5){mk('line',{x1:L,x2:W-Rp,y1:Y(v),y2:Y(v),class:'rate-grid'});const t=mk('text',{x:L-4,y:Y(v)+4,'text-anchor':'end',class:'rate-ax'});t.textContent=v.toFixed(1)}
-  for(let yv=start.getFullYear()+1;yv<=end.getFullYear();yv++){const xx=X(new Date(yv,0,1).getTime());mk('line',{x1:xx,x2:xx,y1:T,y2:H-B,class:'rate-grid'});const t=mk('text',{x:xx,y:H-8,'text-anchor':'middle',class:'rate-ax'});t.textContent=String(yv)}
-  const path=rows=>rows.filter(r=>r[1]!=null).map((r,i)=>`${i?'L':'M'}${X(tx(r[0])).toFixed(1)},${Y(r[1]).toFixed(1)}`).join('');
-  // finlife 띠 (날짜가 겹치는 구간)
-  const lowBy=new Map(flo.map(r=>[r[0],r[1]]));const band=fhi.filter(r=>lowBy.has(r[0])&&tx(r[0])>=x0);
-  if(band.length>1){mk('path',{d:path(band)+band.slice().reverse().map(r=>`L${X(tx(r[0])).toFixed(1)},${Y(lowBy.get(r[0])).toFixed(1)}`).join('')+'Z',class:'rate-band'})}
-  if(e.length)mk('path',{d:path(e),class:'rate-eco'});
-  const fmr=fm.filter(r=>tx(r[0])>=x0);if(fmr.length>1)mk('path',{d:path(fmr),class:'rate-fl'});
-  // 최근 날짜의 금융회사별 점 (겹치지 않게 좌우로 조금씩)
-  const dx=X(tx(day||end));const seen={};
-  for(const v of dots){const k=Math.round(v*20);seen[k]=(seen[k]||0)+1;const off=((seen[k]-1)%5-2)*3;mk('circle',{cx:dx+off-8,cy:Y(v),r:2.6,class:'rate-dot'})}
-  if(fmr.length===1)mk('circle',{cx:X(tx(fmr[0][0]))-8,cy:Y(fmr[0][1]),r:4,class:'rate-flpt'});
-  return svg;
-}
+
 // ---------------- 소득·자산 (2026-11-27 계획 2단계, KOSIS) ----------------
 // 가구 소득·소비(가계동향, 분기) · 자산·부채(가계금융복지, 연) · 지역 소득(지역소득, 연, 네모 칸) · 근로소득(가계동향 근로소득)
 const INC_CATS=[['inc:hh','가구 소득·소비','hh'],['inc:assets','자산·부채','assets'],['inc:region','지역 소득','region'],['inc:earned','근로소득','hh']];
@@ -1361,7 +1567,7 @@ async function renderWto(){
 }
 async function refresh(){
   state.rmap.cache.clear();state.pmap.idx=null;          // 네모 지도 자료도 새로 받는다
-  state.rates.loaded=false;state.rates.series={};state.inc.loaded=false;state.tmap.map=undefined;state.smap.latest=null;state.smap.sec=undefined;         // 예금·대출 금리 순위·그래프 자료도 새로
+  state.rates.loading=null;state.rates.rank=null;state.rates.amounts=null;state.rates.series.clear();state.inc.loaded=false;state.tmap.map=undefined;state.smap.latest=null;state.smap.sec=undefined;         // 예금·대출 금리 순위·그래프 자료도 새로
   const button=id('refresh-button');button.disabled=true;button.classList.add('busy');id('refresh-text').textContent='확인 중…';
   const names=['fx','market','etf','fred','ecos','fsc','worldbank','china','pop','customs','deposit','krx','realty','finlife','kamis'];
   const got=await Promise.allSettled(names.map(n=>requestJSON(n==='etf'?'./data/fsc/etf_summary.json':`./data/${n}/summary.json`)));   // ETF: 금융위원회 자료 (네이버·Yahoo 는 쌓기만)
