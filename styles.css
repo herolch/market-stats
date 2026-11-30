@@ -653,3 +653,29 @@ footer .foot-title{font-size:12px;color:#5d6b7d;margin:14px 0 4px;font-weight:70
 .rates-deposit-point.selected{fill:#b04b28}
 .rates-deposit-selector{display:grid;gap:4px;max-width:470px;margin-top:9px;font-size:13px;color:var(--muted)}
 .rates-deposit-selector select{width:100%;min-width:0;min-height:44px}
+
+.food-controls{display:flex;flex-wrap:wrap;gap:5px 12px;align-items:center;margin:0 0 12px}
+.food-controls .rmap-note{margin:0}
+.food-week-label{display:flex;align-items:center;gap:5px;font-size:13px;color:var(--muted);min-width:0}
+.food-week-label select{min-width:0;max-width:100%;min-height:44px}
+.food-overview,.food-detail{max-width:760px}
+.food-detail{margin-top:14px;padding-top:10px;border-top:1px solid var(--line)}
+.food-change-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(60px,1.15fr) 7.3em;gap:7px;width:100%;align-items:center;min-height:44px;padding:4px 6px;border:1px solid transparent;border-radius:7px;color:inherit;background:transparent;text-align:left;font:inherit;font-size:13px}
+.food-change-row[aria-pressed=true]{background:#ecf5fc;border-color:#8cb1cd}
+.food-change-row:focus-visible{outline:2px solid #175ac4;outline-offset:1px}
+.food-change-label{min-width:0;overflow-wrap:anywhere}
+.food-change-value{text-align:right;font-variant-numeric:tabular-nums;color:var(--muted);font-size:12px;font-weight:600}
+.food-change-value.down{color:#194b8a}
+.food-change-value.up{color:#963e32}
+.food-axis-labels{text-align:center}
+.food-change-axis{display:block;position:relative;height:14px}
+.food-change-axis::before{position:absolute;left:50%;height:100%;border-left:1px solid #8190a2;content:''}
+.food-change-axis i{position:absolute;top:3px;height:8px;min-width:2px;border-radius:2px}
+.food-change-down{right:50%;background:#2869b1}
+.food-change-up{left:50%;background:#b45d4c}
+.food-change-zero{left:calc(50% - 1px);background:#596979}
+.food-more{margin-top:6px}
+.food-current{background:#ecf5fc;color:#17466b;border-radius:7px;padding:8px 10px;margin:7px 0;font-size:14px;font-variant-numeric:tabular-nums}
+.food-scrubber{display:flex;align-items:center;gap:9px;min-height:44px;color:var(--muted);font-size:13px}
+.food-scrubber input{min-width:0;flex:1;accent-color:#175ac4}
+@media(max-width:390px){.food-change-row{grid-template-columns:minmax(0,1fr) minmax(42px,.65fr) 6.6em;gap:5px}}

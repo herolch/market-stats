@@ -454,12 +454,16 @@ function selectCategory(cat){
   if(!categories().some(c=>c.id===cat))cat=HOME_CAT;
   state.cat=cat;state.expanded=false;lastSub[groupOf(cat)]=cat;state.realtySido=null;
   renderCategories();renderStatus();renderEtf();
-  if(cat===RATE_CAT||cat===PRODUCT_CAT){renderTiles();return}
+  if(cat===RATE_CAT||cat===PRODUCT_CAT||isFood(cat)){renderTiles();return}
   const items=itemsOf(cat);
   if(items.length && !items.some(i=>i.kind===state.sel.kind&&i.id===state.sel.id))selectItem(items[0]);
   else renderTiles();
 }
 function selectItem(item){
+  if(item.kind==='kamis'&&isFood(state.cat)){
+    state.food.selected[state.cat]=item.id;
+    renderTiles();return;
+  }
   if(state.cat===RATE_CAT&&catOfSel(item.kind,item.id)===RATE_CAT){
     const main=RATE_COUNTRIES.some(s=>s.kind===item.kind&&s.key===item.id);
     state.rates.market=main?'':item.kind+':'+item.id;
@@ -572,6 +576,16 @@ function renderSelected(){
 // 현황 목록: 항목별 현재 값. 값 옆에 전일 대비, 아래에 주·월·년 변동.
 // 누르면 그래프가 그 항목으로 바뀐다. 오르면 빨강, 내리면 파랑.
 function renderTiles(){
+  const food=isFood(state.cat);
+  id('food-section').hidden=!food;
+  if(food){
+    for(const section of ['rmap-section','pmap-section','combo-section','hub-section','smap-section','inc-section','rate-section','tmap-section','korea-section','pop-age-section'])id(section).hidden=true;
+    document.querySelector('.target-panel').hidden=true;id('currency-grid').hidden=true;
+    renderMetricBar();id('list-more').hidden=true;id('list-unit').hidden=true;
+    id('list-title').textContent='생활 물가 · '+state.cat.slice(FOOD_PREFIX.length);
+    id('list-desc').textContent='';
+    renderFood();return;
+  }
   const relations=state.cat===KOREA_CAT, ages=state.cat===POP_AGE_CAT;
   id('korea-section').hidden=!relations;
   id('pop-age-section').hidden=!ages;
@@ -681,8 +695,6 @@ function renderTiles(){
     ?`국토교통부 실거래가의 월별 요약입니다. 계약 뒤 30일 안에 신고하므로 최근 두 달은 건수가 덜 찼습니다. 그래서 칸의 값은 ${state.realty?.settled_month||'두 달 전'} 기준입니다. ㎡당 값은 거래별 (가격 ÷ 면적)의 중앙값이고, 해제된 거래(토지는 지분 거래도)는 뺍니다. 시도 칸을 누르면 그 안의 시군구가 나옵니다. 가격 범위는 거래의 가운데 절반(하위 25%~상위 25%), 전국 대비는 전국 ㎡당 중위값을 100으로 본 값, 10년 중 위치는 그 전국 대비 값이 최근 10년 중 어디쯤인지, 전세가율은 ㎡당 전세 ÷ ㎡당 매매, 거래량 수준은 최근 12개월 거래가 그 전 5년 평균의 몇 배(평균=100)인지입니다. 표본이 적으면 비워 둡니다.`
     :state.cat==='macro:한국 무역'
     ?MACRO_DESC+` 한국은행 지표(수출입·경상수지 등) 뒤에 관세청 첨단산업 수출입이 이어집니다. 첨단산업 칸은 관세청 품목별·국가별 수출입실적(모든 나라·모든 품목)을 HS 품목번호로 묶어 더한 월간 값입니다(단위 억 달러). 반도체는 HS 8541·8542(태양전지 제외), 반도체 제조장비 8486, 디스플레이 8524·9013.80·9013.90, 이차전지 8507.60, 전기차 8703.80, 의약품·바이오 3002·3004, 컴퓨터 8471, 통신기기 8517, 산업용 로봇 8479.50, 항공기·드론·부품 8802·8803·8806·8807, 의료기기 9018·9019·9021·9022입니다. HS 개정(2007·2012·2017·2022)으로 번호가 바뀐 품목은 오래된 구간이 작게 잡힐 수 있습니다(디스플레이·전기차 등). 수출·수입 합계는 모든 나라를 다 받은 해만 보입니다${state.customs?.complete_years?.length?` (현재 ${state.customs.complete_years[0]}~${state.customs.complete_years.at(-1)}년)`:''}.`
-    :state.cat.startsWith('macro:생활 물가 ')
-    ?'KAMIS가 매일 조사하는 전국 평균 소매가격(상품 등급)입니다. 품목은 통계청 소비자물가지수의 농축수산물 대표품목과 맞춘 30개입니다. 개수로 파는 품목은 공시 단위(1포기·10개 등) 그대로이고 kg으로 바꾸지 않았습니다. 변동은 그날 값과 KAMIS가 함께 주는 1년 전 값 등을 비교합니다. 도매가격과 경매가(가격 사다리)는 다음 단계에서 붙입니다.'
     :state.cat.startsWith('macro:')
     ?MACRO_DESC
     :fx
@@ -2855,6 +2867,174 @@ async function renderPopAge(focus){
   if(focus?.startsWith('band:'))restore('[data-band="'+focus.slice(5)+'"]');
   else if(focus?.startsWith('view:'))restore('[data-age-view="'+focus.slice(5)+'"]');
   else if(focus)restore('[data-age-field="'+focus+'"]');
+}
+
+const FOOD_PREFIX='macro:생활 물가 ';
+const isFood=category=>category.startsWith(FOOD_PREFIX);
+// These KAMIS collector items use no fixed retail variety code. Their public history has no daily variety field.
+const FOOD_VARIABLE_SPEC=new Set(['cabbage','radish','potato','tangerine','strawberry']);
+const FOOD_DAY=86400000;
+state.food={week:null,selected:{},expanded:{},request:0};
+
+function foodWeekDay(date){
+  const value=new Date(date+'T00:00:00Z');
+  if(!Number.isFinite(value.getTime()))return null;
+  const weekday=(value.getUTCDay()+6)%7;
+  const thursday=new Date(value.getTime()+(3-weekday)*FOOD_DAY);
+  const year=thursday.getUTCFullYear();
+  const week=1+Math.floor((thursday.getTime()-Date.UTC(year,0,1))/(7*FOOD_DAY));
+  return {year,week,weekday};
+}
+function foodMonday(year,week){
+  const jan4=new Date(Date.UTC(year,0,4));
+  return new Date(jan4.getTime()+((week-1)*7-(jan4.getUTCDay()+6)%7)*FOOD_DAY);
+}
+function foodWeekLabel(year,week){
+  const monday=foodMonday(year,week),sunday=new Date(monday.getTime()+6*FOOD_DAY);
+  const date=d=>(d.getUTCMonth()+1)+'.'+d.getUTCDate();
+  return week+'주 · '+date(monday)+'~'+date(sunday);
+}
+function foodWeekData(rows){
+  const calendar=new Map();
+  for(const [date,price] of rows||[]){
+    const key=foodWeekDay(date);
+    if(!key||!Number.isFinite(price)||price<=0)continue;
+    const stamp=key.year*100+key.week;
+    if(!calendar.has(stamp))calendar.set(stamp,new Map());
+    calendar.get(stamp).set(key.weekday,price);
+  }
+  return calendar;
+}
+const foodMean=values=>values.length?values.reduce((sum,n)=>sum+n,0)/values.length:null;
+function foodCompare(item,year,week){
+  const current=item.days.get(year*100+week)||new Map();
+  const prior=item.days.get((year-1)*100+week)||new Map();
+  const same=[...current.keys()].filter(day=>prior.has(day));
+  const matched=item.fixed&&same.length>=2;
+  const now=foodMean(matched?same.map(day=>current.get(day)):[...current.values()]);
+  const prev=item.fixed?foodMean(matched?same.map(day=>prior.get(day)):[...prior.values()]):null;
+  const change=matched&&prev>0?100*(now/prev-1):null;
+  return {now,prev,change,paired:matched?same.length:0,days:current.size,priorDays:prior.size};
+}
+const foodMoney=value=>value==null?'자료 없음':Math.round(value).toLocaleString('ko-KR')+'원';
+function foodDelta(value){
+  const n=Number(value.toFixed(1));
+  return (n>0?'+':'')+n.toFixed(1)+'%';
+}
+function foodMissing(item,point){
+  if(!item.fixed)return '품종 대조 필요';
+  if(!point.days)return '선택 주 자료 없음';
+  return '비교 관측 부족';
+}
+
+function foodOverview(host,ranked,selected,expanded,onSelect,onExpand){
+  const max=Math.max(1,...ranked.map(x=>Math.abs(x.point.change??0)));
+  const first=expanded?ranked:ranked.slice(0,5);
+  const hiddenSelected=!expanded&&ranked.slice(5).find(x=>x.item.id===selected);
+  const visible=hiddenSelected?[...first,hiddenSelected]:first;
+  const rows=rateEl('div','food-change-list');
+  const title=rateEl('h3','rate-h','전년 같은 주 대비');
+  const labels=rateEl('p','rmap-note food-axis-labels','하락 ← 0% → 상승');
+  host.append(title,labels,rows);
+  for(const {item,point} of visible){
+    const button=rateEl('button','food-change-row');button.type='button';button.dataset.foodItem=item.id;
+    button.setAttribute('aria-pressed',String(item.id===selected));
+    const name=rateEl('span','food-change-label',item.name);
+    const value=rateEl('strong','food-change-value',point.change==null?foodMissing(item,point):foodDelta(point.change));
+    if(point.change!=null)value.classList.add(point.change<0?'down':point.change>0?'up':'flat');
+    const axis=rateEl('span','food-change-axis');axis.setAttribute('aria-hidden','true');
+    if(point.change!=null){
+      const bar=rateEl('i',point.change<0?'food-change-down':point.change>0?'food-change-up':'food-change-zero');
+      bar.style.width=Math.abs(point.change)/max*50+'%';axis.append(bar);
+    }
+    button.append(name,axis,value);rows.append(button);
+    button.addEventListener('click',()=>onSelect(item.id));
+  }
+  if(ranked.length>5){
+    const more=rateEl('button','rate-btn food-more',expanded?'품목 접기':'전체 '+ranked.length+'개 품목');
+    more.type='button';more.setAttribute('aria-expanded',String(expanded));
+    more.addEventListener('click',onExpand);host.append(more);
+  }
+}
+
+function foodSeason(host,item,year,week,lastWeek,onWeek){
+  const point=foodCompare(item,year,week);
+  host.append(rateEl('h3','rate-h',item.name+' 소매가격'));
+  const titles=[item.meta.kind,item.meta.rank,item.meta.retail_unit].filter(Boolean);
+  if(titles.length)host.append(rateEl('p','rmap-note',titles.join(' · ')));
+  const summary=rateEl('p','food-current');
+  summary.setAttribute('aria-live','polite');
+  const current=year+'년 '+foodMoney(point.now),previous=(year-1)+'년 '+foodMoney(point.prev);
+  summary.textContent=foodWeekLabel(year,week)+' · '+current+
+    (point.change==null?' · '+foodMissing(item,point):' / '+previous+' · '+foodDelta(point.change)+' · 공통 '+point.paired+'일');
+  host.append(summary);
+  const dates=Array.from({length:53},(_,i)=>String(i+1).padStart(2,'0'));
+  const now=String(year),prior=String(year-1),series={};
+  const comparisons=dates.map(value=>foodCompare(item,year,Number(value)));
+  series[now]=dates.map((date,i)=>[date,i<lastWeek?comparisons[i].now:null]);
+  if(item.fixed&&comparisons.some(p=>p.prev!=null))series[prior]=dates.map((date,i)=>[date,comparisons[i].prev]);
+  const labels=Object.keys(series);
+  if(labels.some(label=>series[label].some(([,value])=>value!=null))){
+    const colors={[now]:'#206ca2',[prior]:'#a64b35'};
+    const options={dates,position:Number,formatAxis:value=>Math.max(0,Math.round(value)).toLocaleString('ko-KR'),formatDate:value=>Number(value)+'주',minTickGap:45,selectedDate:String(week).padStart(2,'0')};
+    const chart=incSvg(series,labels,'W',host.clientWidth||320,colors,options);
+    chart.setAttribute('role','img');chart.setAttribute('aria-label',item.name+' 전국 평균 소매가격 주차별 추이, 단위 원');
+    host.append(chart);
+    const legend=rateEl('div','inc-legend');
+    for(const label of labels){const mark=rateEl('span',null,label+'년');mark.style.setProperty('--c',colors[label]);legend.append(mark);}
+    host.append(legend);
+    const seek=rateEl('label','food-scrubber','주차 이동');
+    const range=rateEl('input',null);range.type='range';range.min='1';range.max=String(lastWeek);range.step='1';range.value=String(week);
+    range.setAttribute('aria-label','계절 그래프 주차');range.setAttribute('aria-valuetext',foodWeekLabel(year,week));
+    range.addEventListener('change',()=>onWeek(Number(range.value)));seek.append(range);host.append(seek);
+  }else host.append(rateEl('p','rate-empty','선택한 해에는 표시할 가격 자료가 없습니다.'));
+  if(!item.fixed)host.append(rateEl('p','rmap-note','판매 품종이 시기에 따라 달라질 수 있고 날짜별 규격이 공개 시계열에 없어, 해당 연도의 소매가격만 표시합니다.'));
+}
+
+async function renderFood(focus){
+  const S=state.food,category=state.cat,revision=++S.request;
+  const panel=id('food-section');
+  const source=state.kamis;
+  const items=Object.entries(source?.items||{}).filter(([,m])=>m.group===category.slice(6));
+  const asOf=foodWeekDay(source?.day||source?.generated_at?.slice(0,10)||'');
+  panel.setAttribute('aria-busy','true');
+  if(!panel.querySelector('button'))panel.replaceChildren(rateEl('p','rmap-note','생활 물가 자료를 불러오는 중…'));
+  if(!asOf||!items.length){panel.replaceChildren(rateEl('p','rate-empty','게시된 생활 물가 자료가 없습니다.'));panel.setAttribute('aria-busy','false');return;}
+  const files=await Promise.all(items.map(([key])=>rmapGet('./data/kamis/'+key+'.json')));
+  if(revision!==S.request||category!==state.cat)return;
+  const data=items.map(([key,meta],i)=>({
+    id:key,name:meta.name,meta,fixed:!FOOD_VARIABLE_SPEC.has(key),days:foodWeekData(files[i]?.daily),
+  }));
+  const date=foodMonday(asOf.year,asOf.week);
+  const done=foodWeekDay(new Date(date.getTime()-FOOD_DAY).toISOString().slice(0,10));
+  const year=done.year,last=done.week;
+  const week=Math.min(S.week??last,last);
+  const ranked=data.map(item=>({item,point:foodCompare(item,year,week)}))
+    .sort((a,b)=>(b.point.change??-Infinity)-(a.point.change??-Infinity));
+  const selected=data.find(item=>item.id===S.selected[category])?.id||ranked[0].item.id;
+  const item=data.find(row=>row.id===selected);
+  panel.replaceChildren();
+  const controls=rateEl('div','food-controls');
+  const title=rateEl('label','food-week-label','비교 주차 ');
+  const picker=rateEl('select','rates-select');
+  picker.setAttribute('aria-label','생활 물가 비교 주차');
+  for(let i=last;i>=1;i--)picker.append(new Option(year+'년 '+foodWeekLabel(year,i),String(i)));
+  picker.value=String(week);
+  const setWeek=(value,target)=>{S.week=value;renderFood(target);};
+  picker.addEventListener('change',()=>setWeek(Number(picker.value),'week'));
+  title.append(picker);controls.append(title,rateEl('p','rmap-note','전국 평균 소매 · '+source.day+' 공시'));
+  panel.append(controls);
+  const overview=rateEl('div','food-overview'),detail=rateEl('div','food-detail');
+  panel.append(overview,detail);
+  foodOverview(overview,ranked,selected,S.expanded[category],key=>{S.selected[category]=key;renderFood('item:'+key);},
+    ()=>{S.expanded[category]=!S.expanded[category];renderFood('more');});
+  foodSeason(detail,item,year,week,last,value=>setWeek(value,'range'));
+  const reference=rateEl('details','rates-source');
+  reference.append(rateEl('summary',null,'비교 기준과 출처'),rateEl('p','rmap-note','KAMIS 전국 평균 소매가격. 두 해의 같은 ISO 주차에서 공통 관측 요일이 두 개 이상이면 그 요일의 평균으로 비교합니다. 공통 관측이 부족한 경우 개별 주간 평균만 그리고 증감률은 표시하지 않습니다. 공개 공시 단위를 유지합니다.'));
+  panel.append(reference);panel.setAttribute('aria-busy','false');
+  const target=focus==='week'?picker:focus==='more'?panel.querySelector('.food-more'):focus==='range'?panel.querySelector('.food-scrubber input'):
+    focus?.startsWith('item:')?panel.querySelector('[data-food-item="'+focus.slice(5)+'"]'):null;
+  target?.focus({preventScroll:true});
 }
 
 const PUBLIC_TREND_COLORS={'전체 지원':'#1d4ed8','한국 정부 지원':'#b45309','인구':'#1d4ed8','세대':'#0f766e'};
