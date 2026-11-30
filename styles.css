@@ -623,7 +623,7 @@ footer .foot-title{font-size:12px;color:#5d6b7d;margin:14px 0 4px;font-weight:70
 .pop-age-band:focus-visible{outline:2px solid #176a86;outline-offset:1px}
 .pop-age-track{position:relative;display:flex;align-items:center;height:26px;min-width:0}
 .pop-age-track.left{justify-content:flex-end}
-.pop-age-track.left .pop-age-fill{background:#176a86}
+.pop-age-track.left .pop-age-fill{background:#17446b}
 .pop-age-fill{display:block;flex:none;height:14px;border-radius:2px;background:#a74758}
 .pop-age-reference{position:absolute;inset-inline-start:0;height:23px;border:1px dashed #344d63;pointer-events:none}
 .pop-age-track.left .pop-age-reference{inset-inline-start:auto;inset-inline-end:0}
@@ -679,3 +679,29 @@ footer .foot-title{font-size:12px;color:#5d6b7d;margin:14px 0 4px;font-weight:70
 .food-scrubber{display:flex;align-items:center;gap:9px;min-height:44px;color:var(--muted);font-size:13px}
 .food-scrubber input{min-width:0;flex:1;accent-color:#175ac4}
 @media(max-width:390px){.food-change-row{grid-template-columns:minmax(0,1fr) minmax(42px,.65fr) 6.6em;gap:5px}}
+
+/* Population overview and linked trends */
+.population-grid>div,.population-grid>section{min-width:0}
+#pmap-tree.rmap-tree{height:clamp(280px,49vh,400px)}
+.pop-age-overview>.rate-h{margin:0 0 5px}
+.pop-age-key{display:flex;flex-wrap:wrap;gap:4px 12px;color:var(--muted);font-size:13px}
+.pop-age-key-item{display:inline-flex;align-items:center;gap:4px}
+.pop-age-swatch{display:inline-block;inline-size:12px;block-size:9px;border-radius:2px}
+.pop-age-swatch.men{background:#17446b}
+.pop-age-swatch.women{background:#a74758}
+.pop-age-swatch.comparison{border:1px dashed #344d63}
+.pop-age-pyramid{margin-top:6px}
+.pop-age-band{min-height:32px}
+.pop-age-jump,.pop-move-link{display:inline-flex;align-items:center;min-height:32px;color:#17446b;font-weight:650}
+.pop-age-jump{font-size:13px}
+.pop-age-summary,#pmap-trends{scroll-margin-top:80px}
+@media(min-width:800px){
+  .population-grid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:16px;align-items:start}
+  #pmap-trends,.pop-age-detail{margin:0;padding:0 0 0 13px;border:0;border-left:1px solid var(--line)}
+  #pmap-trends .observer-charts{grid-template-columns:minmax(0,1fr);gap:6px}
+  #pmap-trends h4{margin-bottom:2px}
+  #pmap-trends svg{max-height:138px}
+  .pop-age-jump{display:none}
+  .pop-age-band{min-height:29px}
+  .pop-age-detail .pop-age-summary{margin-top:0}
+}

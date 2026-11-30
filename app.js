@@ -211,8 +211,9 @@ function categories(){
   add({id:RATE_CAT,label:RATE_LABEL,group:'fin'});
   add({id:PRODUCT_CAT,label:PRODUCT_LABEL,group:'fin'});
   add({id:KOREA_CAT,label:'남북',group:'kr'});
-  add({id:PMAP_CAT,label:'인구',group:'pop'});
-  add({id:POP_AGE_CAT,label:'연령·성별',group:'pop'});
+  add({id:PMAP_CAT,label:'인구 지도',group:'pop'});
+  add({id:POP_AGE_CAT,label:'인구 피라미드',group:'pop'});
+  add({id:POP_MOVE_CAT,label:'인구 이동',group:'pop'});
   for(const kind of MACRO){
     for(const m of Object.values(state[kind]?.items||{})){
       const name=macroGroup(m);
@@ -246,7 +247,7 @@ const TRADE_GROUPS={'한국 무역':'수출입','한국 국제투자':'투자'};
 const GROUPS=[['home','주요 지표'],['intl','국제 경제'],['us','미국 경제'],['cn','중국 경제'],['kr','한국 경제'],['income','소득·자산'],['fin','금융 시장'],['pop','인구 동향'],['realty','부동산 시장'],['price','생활 물가'],['trade','무역·투자']];
 function groupOf(cat){return categories().find(c=>c.id===cat)?.group||'intl'}
 // 중분류는 가나다 순으로 늘어놓는다
-const SUB_ORDER={income:['inc:hh','inc:assets','inc:region','inc:earned'],price:['macro:생활 물가 채소','macro:생활 물가 과일','macro:생활 물가 곡물','macro:생활 물가 축산','macro:생활 물가 수산'],realty:['rmap:price','hub:supply','hub:stock'],trade:['tmap:trade','macro:한국 무역','macro:한국 국제투자']};
+const SUB_ORDER={pop:['pmap:pop','pop:age','pop:move'],income:['inc:hh','inc:assets','inc:region','inc:earned'],price:['macro:생활 물가 채소','macro:생활 물가 과일','macro:생활 물가 곡물','macro:생활 물가 축산','macro:생활 물가 수산'],realty:['rmap:price','hub:supply','hub:stock'],trade:['tmap:trade','macro:한국 무역','macro:한국 국제투자']};
 function subsOf(group){const first={realty:RMAP_CAT,pop:PMAP_CAT}[group];const ord=SUB_ORDER[group];
   return categories().filter(c=>c.group===group&&!c.hidden).sort((a,b)=>ord?ord.indexOf(a.id)-ord.indexOf(b.id):first?(a.id===first?-1:b.id===first?1:0):a.label.localeCompare(b.label,'ko'))}
 const lastSub={};                                     // 묶음마다 마지막으로 본 세부 범주 (이번 방문 동안만)
@@ -576,6 +577,8 @@ function renderSelected(){
 // 현황 목록: 항목별 현재 값. 값 옆에 전일 대비, 아래에 주·월·년 변동.
 // 누르면 그래프가 그 항목으로 바뀐다. 오르면 빨강, 내리면 파랑.
 function renderTiles(){
+  const moves=state.cat===POP_MOVE_CAT;
+  id('pop-move-section').hidden=!moves;
   const food=isFood(state.cat);
   id('food-section').hidden=!food;
   if(food){
@@ -589,14 +592,14 @@ function renderTiles(){
   const relations=state.cat===KOREA_CAT, ages=state.cat===POP_AGE_CAT;
   id('korea-section').hidden=!relations;
   id('pop-age-section').hidden=!ages;
-  if(relations||ages){
+  if(relations||ages||moves){
     for(const section of ['rmap-section','pmap-section','combo-section','hub-section','smap-section','inc-section','rate-section','tmap-section'])id(section).hidden=true;
     document.querySelector('.target-panel').hidden=true;
     id('currency-grid').hidden=true;
     renderMetricBar();id('list-more').hidden=true;id('list-unit').hidden=true;
-    id('list-title').textContent=relations?'한국 경제 · 남북':'인구 동향 · 연령·성별';
+    id('list-title').textContent=relations?'한국 경제 · 남북':'인구 동향 · '+(ages?'인구 피라미드':'인구 이동');
     id('list-desc').textContent='';
-    if(relations)renderKoreaRelations();else renderPopAge();
+    if(relations)renderKoreaRelations();else if(ages)renderPopAge();
     return;
   }
   const tm=state.cat===TMAP_CAT;id('tmap-section').hidden=!tm;
@@ -666,7 +669,7 @@ function renderTiles(){
   id('currency-grid').hidden=rm||pm;
   if(pm){
     renderMetricBar();id('list-more').hidden=true;id('list-unit').hidden=true;
-    id('list-title').textContent='인구 동향 · 인구';
+    id('list-title').textContent='인구 동향 · 인구 지도';
     id('list-desc').textContent='네모 칸 크기는 인구수, 색은 1년 전 같은 달보다 인구가 늘었는지 줄었는지입니다. 칸을 누르면 시도 → 시군구 → 읍면동으로 내려가고, 위쪽 경로를 누르면 올라갑니다. 자료: 행정안전부 주민등록 인구 및 세대현황.';
     renderPmap();return;
   }
@@ -2693,7 +2696,7 @@ async function renderHub(){
     sup?'칸 크기: 인허가 세대수 · 색: 전년 대비 증감. 단추로 인허가·착공·준공·순공급을 바꿔 봅니다.':'칸 크기: 주택 수 · 색: 30년 이상 노후 주택 비율.');
 }
 // ---- 인구 지도 (2026-11-26): 칸 크기 = 인구수, 색 = 1년 전 같은 달 대비 증감률 ----
-const KOREA_CAT='korea:relations', POP_AGE_CAT='pop:age';
+const KOREA_CAT='korea:relations', POP_AGE_CAT='pop:age', POP_MOVE_CAT='pop:move';
 const POP_AGE_COLORS={'선택 연령대':'#176a86','남성':'#176a86','여성':'#a74758','0~14세':'#176a86','15~64세':'#42566c','65세 이상':'#a74758'};
 const POP_AGE_VIEWS=[['band','선택 연령대'],['sex','남녀'],['groups','연령 3구간']];
 state.popAge={sido:'00',district:'',year:'latest',comparison:null,interval:10,band:60,view:'band',request:0};
@@ -2846,23 +2849,39 @@ async function renderPopAge(focus){
   compare.querySelector('select').dataset.ageField='comparison';controls.append(compare);
   const interval=ageOptions('연령 간격',[['10','10세'],['5','5세']],String(S.interval),key=>{S.interval=Number(key);renderPopAge('interval');});
   interval.querySelector('select').dataset.ageField='interval';controls.append(interval);
-  box.append(rateEl('h3','rate-h',region.name+' 연령별 인구'));
-  box.append(rateEl('p','rmap-note','채움 '+ageMonth(latestMonth)+(reference?' · 점선 '+ageMonth(refMonth):'')+' · '+regionData.source));
+  const grid=rateEl('div','population-grid pop-age-grid');
+  const overview=rateEl('div','pop-age-overview'), detail=rateEl('div','pop-age-detail');
+  grid.append(overview,detail);box.append(grid);
+  overview.append(rateEl('h3','rate-h',region.name+' 연령별 인구'));
+  const legend=rateEl('div','pop-age-key');
+  const current=rateEl('span','pop-age-key-item');
+  current.append(rateEl('span','pop-age-swatch men'),rateEl('span','pop-age-swatch women'),
+    document.createTextNode('기준 '+ageMonth(latestMonth)+' 채움'));
+  legend.append(current);
+  if(reference){
+    const comparison=rateEl('span','pop-age-key-item');
+    comparison.append(rateEl('span','pop-age-swatch comparison'),document.createTextNode('비교 '+ageMonth(refMonth)+' 점선'));
+    legend.append(comparison);
+  }
+  overview.append(legend);
+  const jump=rateEl('a','pop-age-jump','추이 보기 ↓');
+  jump.href='#pop-age-selected';
+  overview.append(jump);
   const pyramid=rateEl('div','pop-age-pyramid');
   agePyramid(pyramid,groups,latest,reference,selected,start=>{S.band=start;S.view='band';renderPopAge('band:'+start);});
-  box.append(pyramid);
+  overview.append(pyramid);
   const group=groups[selected],pairs=latest.groups[selected];
   const share=(pairs.m+pairs.f)/latest.total*100;
   const prior=reference?(reference.groups[selected].m+reference.groups[selected].f)/reference.total*100:null;
   const delta=prior==null?null:Number((share-prior).toFixed(1));
   const summary=rateEl('p','pop-age-summary',group.label+' · 남 '+pairs.m.toLocaleString('ko-KR')+'명 · 여 '+pairs.f.toLocaleString('ko-KR')+'명 · 인구의 '+share.toFixed(1)+'%'+(delta==null?'':' · 비교 시점 대비 '+(delta>=0?'+':'')+delta.toFixed(1)+'%p'));
-  summary.setAttribute('aria-live','polite');box.append(summary);
+  summary.id='pop-age-selected';summary.tabIndex=-1;summary.setAttribute('aria-live','polite');detail.append(summary);
   const modes=rateBtns(POP_AGE_VIEWS,S.view,key=>{S.view=key;renderPopAge('view:'+key);});
   [...modes.querySelectorAll('button')].forEach((node,i)=>{node.dataset.ageView=POP_AGE_VIEWS[i][0];});
-  box.append(modes);
-  const chart=rateEl('div','pop-age-trend');box.append(chart);
+  detail.append(modes);
+  const chart=rateEl('div','pop-age-trend');detail.append(chart);
   ageTrend(chart,regionData,{months:monthly?.months,region:monthly?.regions?.[regionId]},region,groups,selected,S.view,latestMonth);
-  const notes=rateEl('details','pop-age-notes');notes.append(rateEl('summary',null,'자료와 계산 기준'),rateEl('p','rmap-note','피라미드의 막대는 각 연령·성별 인구를 해당 지역 전체 인구로 나눈 비율입니다. '+(regionData.note||'')));box.append(notes);
+  const notes=rateEl('details','pop-age-notes');notes.append(rateEl('summary',null,'자료와 계산 기준'),rateEl('p','rmap-note',(regionData.source?regionData.source+' · ':'')+'피라미드의 막대는 각 연령·성별 인구를 해당 지역 전체 인구로 나눈 비율입니다. '+(regionData.note||'')));box.append(notes);
   box.setAttribute('aria-busy','false');
   if(focus?.startsWith('band:'))restore('[data-band="'+focus.slice(5)+'"]');
   else if(focus?.startsWith('view:'))restore('[data-age-view="'+focus.slice(5)+'"]');

@@ -7,7 +7,7 @@
   <meta name="description" content="환율과 시장 지표를 살펴보는 개인용 참고 대시보드" />
   <link rel="icon" href="./assets/icon.svg" type="image/svg+xml" />
   <link rel="manifest" href="./manifest.webmanifest" />
-  <link rel="stylesheet" href="./styles.css?v=eaf111effb" />
+  <link rel="stylesheet" href="./styles.css?v=d31ef3078c" />
   <title>경제 통계 관측소</title>
 </head>
 <body>
@@ -66,23 +66,33 @@
         <div class="rmap-head">
           <nav class="rmap-crumbs" id="pmap-crumbs" aria-label="지역 경로"></nav>
           <span class="rmap-size-note" id="pmap-note"></span>
+          <a class="pop-age-jump" href="#pmap-trends">지역 추이 보기 ↓</a>
         </div>
-        <div class="rmap-tree pmap-tree" id="pmap-tree" aria-label="인구 네모 칸"></div>
-        <div class="rmap-legend" id="pmap-legend" aria-label="네모 칸 색 범례"></div>
-        <p class="rmap-note" id="pmap-note2"></p>
-        <section class="observer-trends" id="pmap-trends" aria-labelledby="pmap-trend-title">
-          <h3 id="pmap-trend-title">월별 추이</h3>
-          <p class="rmap-note" id="pmap-summary" aria-live="polite"></p>
-          <div class="observer-charts">
-            <div><h4>인구 (명)</h4><div id="pmap-pop-chart"></div></div>
-            <div><h4>세대 (세대)</h4><div id="pmap-hh-chart"></div></div>
+        <div class="population-grid pmap-grid">
+          <div class="pmap-map">
+            <div class="rmap-tree pmap-tree" id="pmap-tree" aria-label="인구 네모 칸"></div>
+            <div class="rmap-legend" id="pmap-legend" aria-label="네모 칸 색 범례"></div>
+            <p class="rmap-note" id="pmap-note2"></p>
           </div>
-          <p class="rmap-note" id="pmap-trend-source"></p>
-        </section>
+          <section class="observer-trends" id="pmap-trends" tabindex="-1" aria-labelledby="pmap-trend-title">
+            <h3 id="pmap-trend-title">월별 추이</h3>
+            <p class="rmap-note" id="pmap-summary" aria-live="polite"></p>
+            <div class="observer-charts">
+              <div><h4>인구 (명)</h4><div id="pmap-pop-chart"></div></div>
+              <div><h4>세대 (세대)</h4><div id="pmap-hh-chart"></div></div>
+            </div>
+            <p class="rmap-note" id="pmap-trend-source"></p>
+          </section>
+        </div>
       </section>
       <section class="panel observer-panel" id="food-section" aria-label="생활 물가 주간 비교" hidden></section>
-      <section class="panel observer-panel" id="pop-age-section" aria-label="연령·성별" hidden>
+      <section class="panel observer-panel" id="pop-age-section" aria-label="인구 피라미드" hidden>
         <p class="rmap-note" role="status">연령·성별 자료를 불러오는 중…</p>
+      </section>
+      <section class="panel observer-panel" id="pop-move-section" aria-label="인구 이동" hidden>
+        <h3>국내 인구 이동</h3>
+        <p class="rmap-note">지역별 월간 전입·전출·순이동은 국가통계포털에서 확인할 수 있습니다. 관측소 차트는 공개용 자료를 준비 중입니다.</p>
+        <a class="pop-move-link" href="https://kosis.kr/statisticsList/mass/mass_list.jsp?list_id=A34_3&amp;org_id=101&amp;process=statHtml&amp;tbl_id=DT_1B26003&amp;vw_cd=MT_ZTITLE">KOSIS 국내인구이동통계 보기</a>
       </section>
       <section class="panel observer-panel" id="korea-section" aria-label="남북" hidden>
         <section>
@@ -258,6 +268,6 @@
       </footer>
     </main>
   </div>
-  <script src="./app.js?v=eaf111effb" defer></script>
+  <script src="./app.js?v=d31ef3078c" defer></script>
 </body>
 </html>
