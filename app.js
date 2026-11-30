@@ -209,6 +209,7 @@ function categories(){
     add({id:g,label:CAT_LABEL[g]||g,group:g==='지수'?'fin':'intl'});
   }
   add({id:RATE_CAT,label:RATE_LABEL,group:'fin'});
+  add({id:PRODUCT_CAT,label:PRODUCT_LABEL,group:'fin'});
   add({id:KOREA_CAT,label:'남북',group:'kr'});
   add({id:PMAP_CAT,label:'인구',group:'pop'});
   add({id:POP_AGE_CAT,label:'연령·성별',group:'pop'});
@@ -216,7 +217,7 @@ function categories(){
     for(const m of Object.values(state[kind]?.items||{})){
       const name=macroGroup(m);
       if(kind==='pop')continue;
-      if(RATE_GROUPS.includes(name))continue;
+      if(RATE_GROUPS.includes(name)||name===PRODUCT_GROUP)continue;
       if(name==='한국 채권'){add({id:'macro:'+name,label:name,group:'fin'});continue}
       if(name==='한국 주가지수(금융위)'){add({id:'macro:'+name,label:'국내 지수',group:'fin'});continue}
       if(name.startsWith('생활 물가 ')){add({id:'macro:'+name,label:name.slice(6),group:'price'});continue}   // 생활 물가 (KAMIS, 2026-11-27)
@@ -292,6 +293,7 @@ function catOfSel(kind,key){
   if(kind==='pop')return PMAP_CAT;
   if(MACRO.includes(kind)){
     const group=macroGroup(state[kind]?.items?.[key]);
+    if(group===PRODUCT_GROUP)return PRODUCT_CAT;
     return RATE_GROUPS.includes(group)?RATE_CAT:'macro:'+group;
   }
   return marketCat(state.market?.items?.[key]);
@@ -416,7 +418,8 @@ function initControls(){
   window.addEventListener('resize',()=>{
     renderCombo();
     const cols=(getComputedStyle(id('currency-grid')).gridTemplateColumns||'').split(' ').length;
-    if(state.cat===RATE_CAT){if(state.rates.view==='trend')renderRates();return}
+    if(state.cat===RATE_CAT){renderRates();return}
+    if(state.cat===PRODUCT_CAT)return;
     if(cols!==lastCols&&state.cat!==ETF_CAT){lastCols=cols;renderTiles()}
   });
   const canvas=id('combo-chart');
@@ -451,22 +454,22 @@ function selectCategory(cat){
   if(!categories().some(c=>c.id===cat))cat=HOME_CAT;
   state.cat=cat;state.expanded=false;lastSub[groupOf(cat)]=cat;state.realtySido=null;
   renderCategories();renderStatus();renderEtf();
-  if(cat===RATE_CAT){renderTiles();return}
+  if(cat===RATE_CAT||cat===PRODUCT_CAT){renderTiles();return}
   const items=itemsOf(cat);
   if(items.length && !items.some(i=>i.kind===state.sel.kind&&i.id===state.sel.id))selectItem(items[0]);
   else renderTiles();
 }
 function selectItem(item){
   if(state.cat===RATE_CAT&&catOfSel(item.kind,item.id)===RATE_CAT){
-    const group=macroGroup(state[item.kind]?.items?.[item.id]);
-    const R=state.rates;
-    const meta=state[item.kind]?.items?.[item.id];
-    R.view=group==='예금·대출 금리'?(rateLoan(meta?.kind)?'loan':'deposit'):'trend';
-    if(RATE_KINDS.some(([kind])=>kind===meta?.kind))R.kind=meta.kind;
     const main=RATE_COUNTRIES.some(s=>s.kind===item.kind&&s.key===item.id);
-    R.market=main||R.view!=='trend'?'':item.kind+':'+item.id;
-    renderRates();
-    return;
+    state.rates.market=main?'':item.kind+':'+item.id;
+    renderTiles();return;
+  }
+  if(state.cat===PRODUCT_CAT&&catOfSel(item.kind,item.id)===PRODUCT_CAT){
+    const meta=state[item.kind]?.items?.[item.id];
+    const kind=meta?.kind||(/_(dep|sav)(?:6|12|24)_/.exec(item.id)?.[1]);
+    if(RATE_KINDS.some(([k])=>k===kind))state.rates.kind=kind;
+    renderTiles();return;
   }
   state.sel={kind:item.kind,id:item.id};state.hoverP=null;state.data=null;
   const t=targetValue();
@@ -609,12 +612,13 @@ function renderTiles(){
     id('list-desc').textContent=state.cat==='inc:region'?'시도별 지역내총생산(GRDP)입니다. 칸 크기는 명목 GRDP, 색은 실질 성장률입니다. 1인당 개인소득 단추를 누르면 색이 전국 평균과의 차이로 바뀝니다. 칸을 누르면 그 지역의 GRDP·인구·집값 변동이 아래에 나옵니다.':'소득 5분위별로 나눠 봅니다. 위 칸은 최신값, 아래 그래프는 분위별 추이입니다.';
     incLoad().then(renderInc);return;
   }
-  id('rate-section').hidden=state.cat!==RATE_CAT;
-  if(state.cat===RATE_CAT){
+  const rateSection=state.cat===RATE_CAT||state.cat===PRODUCT_CAT;
+  id('rate-section').hidden=!rateSection;
+  if(rateSection){
     for(const section of ['rmap-section','pmap-section','combo-section','hub-section','smap-section','currency-grid'])id(section).hidden=true;
     document.querySelector('.target-panel').hidden=true;
     renderMetricBar();id('list-more').hidden=true;id('list-unit').hidden=true;
-    id('list-title').textContent='금융 시장 · 금리';
+    id('list-title').textContent='금융 시장 · '+(state.cat===RATE_CAT?RATE_LABEL:PRODUCT_LABEL);
     id('list-desc').textContent='';
     renderRates();
     return;
@@ -995,8 +999,9 @@ function renderStockList(rows,iC,iN,iP,iF,iA,detail){
   const p=document.createElement('p');p.className='rmap-note';p.textContent='☆를 누르면 관심 종목이 되어 목록 맨 위에 옵니다(이 브라우저에만 저장). 일별 그래프는 시가총액 상위 500개와 기본 관심 종목에 있습니다.';box.appendChild(p);
 }
 // ---------------- 금리 ----------------
-const RATE_CAT='macro:예금·대출 금리', RATE_LABEL='금리';
-const RATE_GROUPS=['한국 금리','미국 금리','중국 금리','예금·대출 금리'];
+const RATE_CAT='macro:금리', RATE_LABEL='금리';
+const PRODUCT_GROUP='예금·대출 금리', PRODUCT_CAT='macro:'+PRODUCT_GROUP, PRODUCT_LABEL='금융상품';
+const RATE_GROUPS=['한국 금리','미국 금리','중국 금리'];
 const RATE_KINDS=[['dep','정기예금'],['sav','정기적금'],['mort','주택담보대출'],['rent','전세자금대출'],['credit','신용대출']];
 const RATE_INST=[['bank','은행'],['sb','저축은행']];
 const RATE_AMTS=[[0,'금액 전체'],[10000000,'1천만 원'],[50000000,'5천만 원'],[100000000,'1억 원']];
@@ -1005,7 +1010,7 @@ const RATE_COUNTRIES=[
   {country:'미국',kind:'fred',key:'fedfunds',color:'#087f73'},
   {country:'중국',kind:'china',key:'policy_rate',color:'#a45214'},
 ];
-state.rates={view:'trend',kind:'dep',grp:'all',term:12,sub:'F',amt:0,rank:null,amounts:null,loading:null,
+state.rates={kind:'dep',grp:'all',term:12,sub:'F',amt:0,rank:null,amounts:null,loading:null,
   series:new Map(),set:'g',years:3,market:'',remote:false,conditionsOpen:false};
 const rateLoan=k=>['mort','rent','credit'].includes(k);
 const rateSubs=k=>k==='credit'?[['avg','전월 평균']]:rateLoan(k)?[['F','고정'],['C','변동']]:[[6,'6개월'],[12,'12개월'],[24,'24개월']];
@@ -1198,24 +1203,6 @@ function renderRateTrend(box,active){
     if(!active())return;
     rateTrendChart(chart,series,R.years,selected?.unit||'%');
   });
-  const links=rateEl('div','rates-shortcuts');
-  for(const [view,kind,term,label] of [
-    ['deposit','dep',12,'12개월 정기예금 · 기본금리 상위'],['loan','mort','F','고정 주택담보대출 · 전월 평균 낮은 순'],
-  ]){
-    const button=rateEl('button','rates-shortcut');
-    button.type='button';button.append(rateEl('span',null,label));
-    button.addEventListener('click',()=>{
-      Object.assign(R,{view,kind,grp:'all',term:12,sub:'F',set:'g',amt:0});renderRates();
-      id('rate-section').querySelector('.rates-nav button[aria-pressed="true"]')?.focus({preventScroll:true});
-    });
-    links.appendChild(button);
-    rateLoad().then(()=>{
-      if(!active())return;
-      const best=rateRows(kind,term,'g','all')[0];
-      if(best)button.append(rateEl('b',null,rateFmt(best.value)),rateEl('small',null,best.company+(view==='deposit'&&best.product?' · '+best.product:'')));
-    });
-  }
-  box.appendChild(links);
 }
 const RATE_DISCLOSURE='https://finlife.fss.or.kr/finlife/main/main.do?menuNo=700000';
 const RATE_REMOTE_NAME=/비대면|인터넷|모바일|온라인|스마트뱅킹|스마트폰|웹뱅킹/;
@@ -1327,12 +1314,11 @@ function rateCoopSummary(box){
   box.appendChild(details);
 }
 function renderRateProducts(box,active){
-  const R=state.rates,loan=R.view==='loan';
-  if(loan!==rateLoan(R.kind))R.kind=loan?'mort':'dep';
+  const R=state.rates,loan=rateLoan(R.kind);
   const types=RATE_KINDS.filter(([k])=>rateLoan(k)===loan);
   const sub=rateSubs(R.kind);
   if(loan&&!sub.some(([k])=>k===R.sub))R.sub=sub[0][0];
-  box.appendChild(rateControl('상품 유형',types,R.kind,v=>{R.kind=v;renderRates()}));
+  if(loan)box.appendChild(rateControl('대출 유형',types,R.kind,v=>{R.kind=v;renderRates()}));
   const stage=rateEl('div','rates-product-stage');
   stage.append(rateEl('p','rate-empty','공시 순위를 불러오는 중…'));
   box.appendChild(stage);
@@ -1414,12 +1400,17 @@ function renderRates(){
   const root=id('rate-section'),R=state.rates;
   const box=rateEl('div','rates-dashboard');
   root.replaceChildren(box);
-  const active=()=>box.isConnected&&state.cat===RATE_CAT;
-  const nav=rateControl('금리 화면',[['trend','금리 동향'],['deposit','예금·적금 비교'],['loan','대출 비교']],R.view,v=>{R.view=v;renderRates()});
+  const category=state.cat;
+  const active=()=>box.isConnected&&state.cat===category;
+  if(category===RATE_CAT){renderRateTrend(box,active);return}
+  const nav=rateControl('금융상품',[['dep','정기예금'],['sav','정기적금'],['loan','대출']],rateLoan(R.kind)?'loan':R.kind,v=>{
+    if(v==='loan'){if(!rateLoan(R.kind))R.kind='mort'}
+    else R.kind=v;
+    renderRates();
+  });
   nav.classList.add('rates-nav');
   box.appendChild(nav);
-  if(R.view==='trend')renderRateTrend(box,active);
-  else renderRateProducts(box,active);
+  renderRateProducts(box,active);
 }
 
 function appendRateAvailability(details){
@@ -2982,7 +2973,7 @@ function searchEntries(){
     const path=!par?[c]:!popPar[par]?[par,c]:[popPar[par],par,c];   // 시도 → 시군구 → 읍면동
     add('인구',n,!par?'시도 인구':`${popName[par]||''} 인구`,{t:'pop',path});
   }
-  for(const [n,type,sd] of I.inst||[])add(RATE_LABEL,n,`${type}${sd?' · '+(sidoName[sd]||''):''}`,{t:'inst'});
+  for(const [n,type,sd] of I.inst||[])add(PRODUCT_LABEL,n,`${type}${sd?' · '+(sidoName[sd]||''):''}`,{t:'inst'});
   SEARCH.entries=E;return E;
 }
 function searchFind(q){
@@ -3034,7 +3025,7 @@ function searchGo(ref){
     r.kind=rmapKindOf(r.base,r.deal);r.path=ref.path;r.long=null;id('rmap-long').hidden=true;
     if(state.cat===RMAP_CAT)renderTiles();else selectCategory(RMAP_CAT);
   }else if(ref.t==='pop'){state.pmap.path=ref.path;if(state.cat===PMAP_CAT)renderTiles();else selectCategory(PMAP_CAT)}
-  else if(ref.t==='inst')selectCategory(RATE_CAT);
+  else if(ref.t==='inst')selectCategory(PRODUCT_CAT);
   else if(ref.t==='stock'){selectCategory(categories().some(c=>c.id==='지수')?'지수':FX_CAT);showNotice(`${ref.name}(${ref.id}): 주식 화면은 준비 중입니다. 금융위원회 시세를 모으는 대로 '금융 시장 › 주식'에 나옵니다.`)}
   window.scrollTo({top:0,behavior:'smooth'});
 }
