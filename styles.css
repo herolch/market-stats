@@ -611,3 +611,28 @@ footer .foot-title{font-size:12px;color:#5d6b7d;margin:14px 0 4px;font-weight:70
 .rates-disclosure-link{display:inline-block;margin:5px 0 0;color:#175ac4;font-size:12px}
 .rates-conditions{margin-top:6px}
 @media(max-width:540px){.rates-chart-header{gap:3px 6px}.rates-chart-amount{font-size:10px}.rates-heading{font-size:16px}}
+
+.pop-age-controls{display:flex;flex-wrap:wrap;gap:6px 10px;margin-bottom:11px}
+.pop-age-filter{display:grid;gap:3px;min-width:0;font-size:12px;color:var(--muted)}
+.pop-age-filter select{max-width:100%;min-height:44px;padding:4px 7px;color:inherit;border:1px solid var(--line);border-radius:8px;background:var(--panel);font-size:16px}
+.pop-age-pyramid{max-width:760px;margin:10px 0 5px}
+.pop-age-row{display:grid;grid-template-columns:minmax(0,1fr) 4.8em minmax(0,1fr);align-items:center;gap:5px;width:100%;padding:0 3px;text-align:center}
+.pop-age-row.pop-age-labels{margin-bottom:3px;font-size:13px;color:var(--muted)}
+.pop-age-band{min-height:40px;border:1px solid transparent;border-radius:6px;color:inherit;background:transparent;font:inherit;font-size:13px}
+.pop-age-band[aria-pressed=true]{color:#123b54;background:#edf6fa;border-color:#9bc5d8;font-weight:700}
+.pop-age-band:focus-visible{outline:2px solid #176a86;outline-offset:1px}
+.pop-age-track{position:relative;display:flex;align-items:center;height:26px;min-width:0}
+.pop-age-track.left{justify-content:flex-end}
+.pop-age-track.left .pop-age-fill{background:#176a86}
+.pop-age-fill{display:block;flex:none;height:14px;border-radius:2px;background:#a74758}
+.pop-age-reference{position:absolute;inset-inline-start:0;height:23px;border:1px dashed #344d63;pointer-events:none}
+.pop-age-track.left .pop-age-reference{inset-inline-start:auto;inset-inline-end:0}
+.pop-age-bin{white-space:nowrap}
+.pop-age-scale{margin:4px 0;color:var(--muted);font-size:12px;text-align:center}
+.pop-age-summary{max-width:760px;margin:8px 0 13px;padding:9px 11px;border-radius:8px;background:#edf6fa;color:#123b54;font-size:14px}
+.pop-age-trend{max-width:760px;margin-top:12px;border-top:1px solid var(--line);padding-top:8px}
+.pop-age-legend{margin-top:4px}
+.pop-age-year-guide{stroke:#176a86;stroke-width:1.5;stroke-dasharray:4 4}
+.pop-age-notes{margin-top:8px;color:var(--muted);font-size:13px}
+.pop-age-notes summary{min-height:40px;padding:9px 0}
+@media(max-width:420px){.pop-age-row{grid-template-columns:minmax(0,1fr) 4.1em minmax(0,1fr);gap:3px}.pop-age-controls{gap:6px}.pop-age-filter select{max-width:min(100%, 42vw)}}
