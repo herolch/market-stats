@@ -129,9 +129,11 @@ async function requestGz(path){
   const out=new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip')));
   return JSON.parse(await out.text());
 }
+const DATA_BASE = 'https://herolch.github.io/market-stats-data/data/';
 async function requestJSON(path) {
-  if(GZ_PATH.test(path)&&typeof DecompressionStream!=='undefined'){try{return await requestGz(path)}catch(e){}}
-  const target = path + (path.includes('?')?'&':'?') + 'v=' + Date.now();
+  const url = path.startsWith('./data/') ? DATA_BASE + path.slice('./data/'.length) : path;
+  if(GZ_PATH.test(url)&&typeof DecompressionStream!=='undefined'){try{return await requestGz(url)}catch(e){}}
+  const target = url + (url.includes('?')?'&':'?') + 'v=' + Date.now();
   const res = await fetch(target,{cache:'no-store'});
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return await res.json();
