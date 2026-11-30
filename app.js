@@ -1006,7 +1006,7 @@ const RATE_COUNTRIES=[
   {country:'중국',kind:'china',key:'policy_rate',color:'#a45214'},
 ];
 state.rates={view:'trend',kind:'dep',grp:'all',term:12,sub:'F',amt:0,rank:null,amounts:null,loading:null,
-  series:new Map(),set:'g',years:3,market:''};
+  series:new Map(),set:'g',years:3,market:'',remote:false,conditionsOpen:false};
 const rateLoan=k=>['mort','rent','credit'].includes(k);
 const rateSubs=k=>k==='credit'?[['avg','전월 평균']]:rateLoan(k)?[['F','고정'],['C','변동']]:[[6,'6개월'],[12,'12개월'],[24,'24개월']];
 const rateFmt=v=>v==null?'–':Number(v).toFixed(2)+'%';
@@ -1152,7 +1152,13 @@ function rateRows(kind,term,set,group,amount=0){
       }));
     }
     const key=id+(!loan&&set==='g'?'g':'')+'_'+kind+term;
-    return (rank?.items?.[key]||[]).map(([company,value,preferred,product])=>({company,value,preferred,product,sector}));
+    const normalize=name=>String(name||'').replace(/\s+/g,'');
+    const publishedAmounts=kind==='dep'?amounts?.items?.[id]?.[term]:null;
+    const amountDetails=new Map(Object.values(publishedAmounts||{}).flatMap(item=>item.top||[])
+      .map(([company,product,,,limit,min,eligibility])=>[normalize(company)+'|'+normalize(product),{limit,min,eligibility}]));
+    return (rank?.items?.[key]||[]).map(([company,value,preferred,product])=>({
+      company,value,preferred,product,sector,...amountDetails.get(normalize(company)+'|'+normalize(product)),
+    }));
   }).filter(r=>Number.isFinite(r.value)).sort((a,b)=>loan?a.value-b.value:b.value-a.value);
 }
 function rateSummaryCards(box){
@@ -1211,36 +1217,59 @@ function renderRateTrend(box,active){
   }
   box.appendChild(links);
 }
-function rateProductChart(box,rows,loan){
-  const R=state.rates;
-  if(!rows.length){box.append(rateEl('p','rate-empty','선택한 조건의 공개 순위 자료가 없습니다.'));return}
+const RATE_DISCLOSURE='https://finlife.fss.or.kr/finlife/main/main.do?menuNo=700000';
+const RATE_REMOTE_NAME=/비대면|인터넷|모바일|온라인|스마트뱅킹|스마트폰|웹뱅킹/;
+function rateDisclosureLink(){
+  const link=rateEl('a','rates-disclosure-link','금융감독원 공시에서 확인');
+  link.href=RATE_DISCLOSURE;
+  link.target='_blank';link.rel='noopener noreferrer';
+  return link;
+}
+function rateProductDetails(row,loan){
+  const detail=rateEl('div','rates-product-detail');
+  detail.hidden=true;
+  const title=rateEl('h4',null,row.company+(row.product?' · '+row.product:''));
+  const terms=[row.sector,(loan?'전월 취급 평균 ':'기본금리 ')+rateFmt(row.value)];
+  if(Number.isFinite(row.preferred))terms.push('우대 적용 시 최고 '+rateFmt(row.preferred));
+  detail.append(title,rateEl('p',null,terms.join(' · ')));
+  if(!loan){
+    const money=amount=>Number.isFinite(amount)&&amount>0?amount.toLocaleString('ko-KR')+'원':'공시 확인';
+    detail.append(rateEl('p',null,'가입 한도 '+money(row.limit)+' · 최소금액 '+money(row.min)));
+    if(row.eligibility==='3')detail.append(rateEl('p',null,'가입 일부 제한'));
+  }
+  if(loan)detail.append(rateEl('p',null,'대출한도와 적용 조건은 공시 확인'));
+  detail.append(rateEl('p',null,RATE_REMOTE_NAME.test(row.product||'')
+    ?'상품명에 인터넷·모바일·비대면 관련 표기 · 실제 가입 방법은 공시 확인'
+    :'비대면 가입 가능 여부는 공시 확인'),rateDisclosureLink());
+  return detail;
+}
+function rateProductChart(box,rows,loan,afterChart){
+  if(!rows.length){
+    box.append(rateEl('p','rate-empty','선택한 조건의 공개 순위 자료가 없습니다.'),afterChart);
+    return;
+  }
   const top=rows.slice(0,15);
   const values=top.flatMap(r=>[r.value,r.preferred]).filter(Number.isFinite);
   const min=Math.floor(Math.min(...values)*2)/2,max=Math.max(min+.5,Math.ceil(Math.max(...values)*2)/2);
   const pos=v=>100*(v-min)/(max-min)+'%';
   const axis=rateEl('div','rates-rank-axis');
-  for(let i=0;i<=4;i++)axis.append(rateEl('span',null,Number((min+(max-min)*i/4).toFixed(2))+'%'));
+  for(const value of [min,(min+max)/2,max])axis.append(rateEl('span',null,Number(value.toFixed(2))+'%'));
   const chart=rateEl('div','rates-rank');
-  const detail=rateEl('div','rates-product-detail');
-  detail.setAttribute('aria-live','polite');
-  const title=rateEl('h4',null);
-  const info=rateEl('p',null);
-  detail.append(title,info);
-  const buttons=[];
-  function select(row,i){
-    buttons.forEach((button,j)=>button.setAttribute('aria-pressed',String(i===j)));
-    title.textContent=row.company+(row.product?' · '+row.product:'');
-    const terms=[row.sector,(loan?'전월 취급 평균 ':'기본금리 ')+rateFmt(row.value)];
-    if(Number.isFinite(row.preferred))terms.push('우대 적용 시 최고 '+rateFmt(row.preferred));
-    if(row.min)terms.push('최소 '+row.min.toLocaleString('ko-KR')+'원');
-    if(row.limit)terms.push('최고한도 '+row.limit.toLocaleString('ko-KR')+'원');
-    if(row.eligibility==='3')terms.push('가입 일부 제한');
-    if(!loan&&Number.isFinite(row.preferred)&&row.preferred>row.value)terms.push('우대조건은 금융회사 공시에서 확인');
-    info.textContent=terms.join(' · ');
+  const entries=[];
+  function toggle(selected){
+    for(const [i,{button,detail}] of entries.entries()){
+      const open=i===selected&&detail.hidden;
+      button.setAttribute('aria-expanded',String(open));
+      detail.hidden=!open;
+    }
   }
+  const initiallyVisible=5;
   top.forEach((row,i)=>{
+    const entry=rateEl('div','rates-rank-entry');
+    entry.hidden=i>=initiallyVisible;
     const button=rateEl('button','rates-rank-row');
-    button.type='button';button.hidden=i>=8;
+    button.type='button';
+    button.setAttribute('aria-expanded','false');
     const name=rateEl('span','rates-rank-name');
     name.append(rateEl('b',null,row.company),rateEl('small',null,loan?row.sector:[row.sector,row.product].filter(Boolean).join(' · ')));
     const track=rateEl('span','rates-rank-track');track.setAttribute('aria-hidden','true');
@@ -1257,24 +1286,29 @@ function rateProductChart(box,rows,loan){
     const number=rateEl('span','rates-rank-value');
     number.append(rateEl('b',null,rateFmt(row.value)));
     if(Number.isFinite(row.preferred)&&row.preferred!==row.value)number.append(rateEl('small',null,'최고 '+rateFmt(row.preferred)));
-    button.addEventListener('click',()=>select(row,i));
-    button.append(name,track,number);buttons.push(button);chart.appendChild(button);
+    const detail=rateProductDetails(row,loan);
+    detail.id='rate-product-'+i;
+    button.setAttribute('aria-controls',detail.id);
+    button.addEventListener('click',()=>toggle(i));
+    button.append(name,track,number);
+    entry.append(button,detail);chart.appendChild(entry);
+    entries.push({entry,button,detail});
   });
-  box.append(axis,chart);
-  if(buttons.length>8){
+  box.append(axis,chart,afterChart);
+  if(entries.length>initiallyVisible){
     const more=rateEl('button','rate-btn rates-rank-more','순위 더 보기');
     more.type='button';more.setAttribute('aria-expanded','false');
     more.addEventListener('click',()=>{
       const open=more.getAttribute('aria-expanded')==='false';
       more.setAttribute('aria-expanded',String(open));
       more.textContent=open?'순위 접기':'순위 더 보기';
-      buttons.slice(8).forEach(b=>{b.hidden=!open});
-      if(!open&&buttons.slice(8).some(b=>b.getAttribute('aria-pressed')==='true'))select(top[0],0);
+      for(const {entry,button,detail} of entries.slice(initiallyVisible)){
+        entry.hidden=!open;
+        if(!open){detail.hidden=true;button.setAttribute('aria-expanded','false')}
+      }
     });
-    box.appendChild(more);
+    afterChart.appendChild(more);
   }
-  box.appendChild(detail);
-  select(top[0],0);
 }
 function rateCoopSummary(box){
   const R=state.rates;
@@ -1298,39 +1332,82 @@ function renderRateProducts(box,active){
   const types=RATE_KINDS.filter(([k])=>rateLoan(k)===loan);
   const sub=rateSubs(R.kind);
   if(loan&&!sub.some(([k])=>k===R.sub))R.sub=sub[0][0];
-  const filters=rateEl('div','rates-controls');
-  filters.append(rateControl('상품 유형',types,R.kind,v=>{R.kind=v;renderRates()}));
-  if(sub.length>1)filters.append(rateControl(loan?'금리 유형':'만기',sub,loan?R.sub:R.term,v=>{if(loan)R.sub=v;else R.term=v;renderRates()}));
-  filters.append(rateControl('금융권',[['all','은행·저축은행'],...RATE_INST],R.grp,v=>{R.grp=v;renderRates()}));
-  box.appendChild(filters);
-  if(!loan){
-    const options=rateEl('div','rates-controls');
-    options.append(rateControl('가입 대상',[['g','일반 상품'],['all','전체 상품']],R.set,v=>{R.set=v;R.amt=0;renderRates()}));
-    if(R.kind==='dep'&&R.set==='g')options.append(rateControl('가입 금액',RATE_AMTS,R.amt,v=>{R.amt=v;renderRates()}));
-    box.appendChild(options);
-  }
+  box.appendChild(rateControl('상품 유형',types,R.kind,v=>{R.kind=v;renderRates()}));
   const stage=rateEl('div','rates-product-stage');
   stage.append(rateEl('p','rate-empty','공시 순위를 불러오는 중…'));
   box.appendChild(stage);
+  const below=rateEl('div','rates-chart-controls');
+  if(sub.length>1){
+    const label=loan?'금리 유형':'만기';
+    const buttons=rateControl(label,sub,loan?R.sub:R.term,v=>{
+      if(loan)R.sub=v;else R.term=v;
+      renderRates();
+      requestAnimationFrame(()=>id('rate-section').querySelector('[data-rate-control="'+label+'"] .on')?.focus({preventScroll:true}));
+    });
+    below.appendChild(buttons);
+  }
+  const conditions=rateEl('details','rates-source rates-conditions');
+  conditions.open=R.conditionsOpen;
+  conditions.addEventListener('toggle',()=>{if(active())R.conditionsOpen=conditions.open});
+  conditions.append(rateEl('summary',null,'비교 조건'));
+  conditions.append(rateControl('금융권',[['all','은행·저축은행'],...RATE_INST],R.grp,v=>{R.grp=v;renderRates();focusRateCondition('금융권')}));
+  if(!loan){
+    conditions.append(rateControl('가입 대상',[['g','일반 상품'],['all','대상 제한·이벤트 상품 포함']],R.set,v=>{
+      R.set=v;if(v==='all')R.amt=0;
+      renderRates();focusRateCondition('가입 대상');
+    }));
+    conditions.append(rateControl('비대면 표기',[[false,'가입 방법 전체'],[true,'상품명에 비대면 표기']],R.remote,v=>{
+      R.remote=v;renderRates();focusRateCondition('비대면 표기');
+    }));
+    conditions.append(rateEl('p',null,'비대면 표기는 상품명에 인터넷·모바일·비대면 등의 문구가 있는 경우입니다. 가입 가능 여부와 한도는 항목을 열어 공시에서 확인할 수 있습니다.'));
+  }
+  function focusRateCondition(group){
+    requestAnimationFrame(()=>id('rate-section').querySelector('[data-rate-control="'+group+'"] .on')?.focus({preventScroll:true}));
+  }
+  box.appendChild(conditions);
   rateLoad().then(()=>{
     if(!active())return;
     const amount=!loan&&R.kind==='dep'&&R.set==='g'?R.amt:0;
-    const rows=rateRows(R.kind,loan?R.sub:R.term,R.set,R.grp,amount);
+    const term=loan?R.sub:R.term;
+    const candidates=rateRows(R.kind,term,R.set,R.grp,amount);
+    const rows=!loan&&R.remote?candidates.filter(row=>RATE_REMOTE_NAME.test(row.product||'')):candidates;
     const label=types.find(([k])=>k===R.kind)[1];
     const qualifier=loan?(sub.length>1?sub.find(([k])=>k===R.sub)[1]+' · ':''):R.term+'개월 ';
     const date=(amount?R.amounts:R.rank)?.day;
-    stage.replaceChildren(rateEl('h3','rates-heading',qualifier+label));
-    stage.append(rateEl('p','rates-caption',(loan?'전월 취급 평균이 낮은 금융회사 순':'● 기본금리 높은 순 · ○ 우대 적용 시 최고금리')+(date?' · 공시 자료 '+date:'')));
-    rateProductChart(stage,rows,loan);
-    if(!loan)rateCoopSummary(stage);
+    const header=rateEl('div','rates-chart-header');
+    header.append(rateEl('h3','rates-heading',qualifier+label));
+    if(R.kind==='dep'){
+      const amountControl=rateEl('label','rates-chart-amount','가입 금액 ');
+      const select=rateEl('select','rates-select');
+      select.setAttribute('aria-label','가입 금액');
+      for(const [v,name] of RATE_AMTS)select.append(new Option(name,String(v)));
+      select.value=amount;
+      select.addEventListener('change',()=>{
+        R.amt=Number(select.value);
+        if(R.amt)R.set='g';
+        renderRates();
+        requestAnimationFrame(()=>id('rate-section').querySelector('.rates-chart-amount select')?.focus({preventScroll:true}));
+      });
+      amountControl.appendChild(select);header.appendChild(amountControl);
+    }
+    stage.replaceChildren(header);
+    const scope=amount?(R.remote?'비대면 표기 '+rows.length+'개':'차트 후보 '+rows.length+'개')
+      :rows.length+'곳 비교';
+    const group=R.grp==='all'?'은행·저축은행':RATE_INST.find(([key])=>key===R.grp)?.[1];
+    stage.append(rateEl('p','rates-chart-scope',[group,!loan?(amount?'금액별 일반 상품':R.set==='g'?'일반 상품':'대상 제한·이벤트 포함'):null,
+      !loan&&R.remote&&!amount?'비대면 표기':null,scope,date].filter(Boolean).join(' · ')));
+    stage.append(rateEl('p','rates-caption',loan?'전월 취급 평균금리 낮은 순':'● 기본금리 높은 순 · ○ 우대 적용 시 최고금리'));
+    rateProductChart(stage,rows,loan,below);
+    if(!loan)rateCoopSummary(box);
     const details=rateEl('details','rates-source');
     details.append(rateEl('summary',null,'자료 범위와 공시 항목'));
     details.append(rateEl('p',null,loan
-      ?'금융감독원 비교공시의 금융회사별 상품 전월 취급 평균금리를 평균한 값입니다. 주택담보대출은 아파트·분할상환 기준입니다.'
-      :amount?'금융감독원 비교공시의 가입 금액별 상품 목록입니다. 최소금액은 공시의 기타 유의사항에서 확인된 항목입니다.'
-        :'금융감독원 비교공시에서 금융회사별로 같은 만기의 기본금리가 가장 높은 대표 상품을 보여 줍니다.'));
+      ?'금융회사별로 상품의 전월 취급 평균금리를 평균한 값입니다. 주택담보대출은 아파트·분할상환 기준입니다.'
+      :amount?'가입 금액별 게시 목록입니다. 금액을 선택하면 자료에서 정한 일반 상품 범위를 적용합니다.'
+        :'금융회사별로 같은 만기에 기본금리가 가장 높은 대표 상품을 보여 줍니다.'));
+    details.appendChild(rateDisclosureLink());
     if(!loan)appendRateAvailability(details);
-    stage.appendChild(details);
+    box.appendChild(details);
   });
 }
 function renderRates(){

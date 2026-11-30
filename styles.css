@@ -570,9 +570,9 @@ footer .foot-title{font-size:12px;color:#5d6b7d;margin:14px 0 4px;font-weight:70
 .rates-rank,.rates-product-stage,.rates-rank-axis{max-width:940px}
 .rates-rank-axis{display:flex;justify-content:space-between;margin:10px 94px 2px min(35%,250px);padding:0 8px;color:var(--rates-muted);font-size:11px;font-variant-numeric:tabular-nums}
 .rates-rank-row{width:100%;display:grid;grid-template-columns:min(35%,250px) minmax(0,1fr) 94px;align-items:center;min-height:51px;padding:4px 0;border:0;border-bottom:1px solid var(--rates-border);background:white;text-align:left;color:inherit;font:inherit;cursor:pointer}
-.rates-rank-row[hidden]{display:none}
+.rates-rank-entry[hidden],.rates-product-detail[hidden]{display:none}
 .rates-rank-more{margin:8px 0 0}
-.rates-rank-row[aria-pressed="true"]{background:#eef5ff}
+.rates-rank-row[aria-expanded="true"]{background:#eef5ff}
 .rates-rank-row:hover,.rates-shortcut:hover{background:#f0f6ff}
 .rates-rank-name{min-width:0;padding:0 8px}
 .rates-rank-name b,.rates-rank-name small,.rates-rank-value b,.rates-rank-value small{display:block;overflow-wrap:anywhere}
@@ -598,3 +598,16 @@ footer .foot-title{font-size:12px;color:#5d6b7d;margin:14px 0 4px;font-weight:70
   .rates-controls{gap:1px 7px}.rates-dashboard .rate-btn{padding:5px 8px}
   .rates-shortcut{padding:7px}
 }
+
+.rates-chart-header,.rates-chart-controls{display:flex;align-items:center;justify-content:space-between;gap:4px 12px;flex-wrap:wrap}
+.rates-chart-header{margin:9px 0 3px}
+.rates-chart-header .rates-heading{margin:0}
+.rates-chart-amount{display:flex;align-items:center;gap:5px;color:var(--rates-muted);font-size:11px}
+.rates-chart-amount .rates-select{min-height:32px;padding:4px 5px}
+.rates-chart-scope{font-size:11px;color:var(--rates-muted);margin:0 0 4px}
+.rates-chart-controls{margin:7px 0 12px;justify-content:flex-start}
+.rates-chart-controls .rate-btns,.rates-chart-controls .rates-rank-more{margin:0}
+.rates-rank-entry .rates-product-detail{margin:0 0 5px}
+.rates-disclosure-link{display:inline-block;margin:5px 0 0;color:#175ac4;font-size:12px}
+.rates-conditions{margin-top:6px}
+@media(max-width:540px){.rates-chart-header{gap:3px 6px}.rates-chart-amount{font-size:10px}.rates-heading{font-size:16px}}
