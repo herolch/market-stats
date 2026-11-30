@@ -636,3 +636,20 @@ footer .foot-title{font-size:12px;color:#5d6b7d;margin:14px 0 4px;font-weight:70
 .pop-age-notes{margin-top:8px;color:var(--muted);font-size:13px}
 .pop-age-notes summary{min-height:40px;padding:9px 0}
 @media(max-width:420px){.pop-age-row{grid-template-columns:minmax(0,1fr) 4.1em minmax(0,1fr);gap:3px}.pop-age-controls{gap:6px}.pop-age-filter select{max-width:min(100%, 42vw)}}
+
+.rates-deposit-current{margin:8px 0 4px;font-size:13px;color:var(--muted)}
+.rates-deposit-plot{max-width:650px;margin:5px 0 14px;padding:8px 0 9px;border-bottom:1px solid var(--line)}
+.rates-deposit-bin{width:100%;display:grid;grid-template-columns:6.9em minmax(0,1fr) 2.2em;align-items:center;text-align:left;gap:8px;padding:3px 7px;min-height:44px;border:1px solid transparent;border-radius:7px;background:transparent;color:inherit;font:inherit;font-size:13px}
+.rates-deposit-bin[aria-pressed=true]{border-color:#7baacb;background:#ecf5fc;color:#16436b}
+.rates-deposit-bin:focus-visible,.rates-deposit-selector select:focus-visible{outline:2px solid #175ac4;outline-offset:1px}
+.rates-deposit-bin b{text-align:right;font-variant-numeric:tabular-nums}
+.rates-deposit-track{display:block;min-width:0}
+.rates-deposit-track i{display:block;background:#2471ad;height:12px;border-radius:3px}
+.rates-deposit-clear{margin-top:5px}
+.rates-deposit-scatter{width:100%;max-width:560px;height:auto;display:block;margin:3px 0}
+.rates-deposit-equality{stroke:#677d90;stroke-dasharray:4 4;stroke-width:1.2}
+.rates-deposit-point{fill:#175ac4;cursor:pointer;stroke:#fff;stroke-width:1.4}
+.rates-deposit-point[data-overlap]:not([data-overlap="1"]){stroke:#183852;stroke-width:2}
+.rates-deposit-point.selected{fill:#b04b28}
+.rates-deposit-selector{display:grid;gap:4px;max-width:470px;margin-top:9px;font-size:13px;color:var(--muted)}
+.rates-deposit-selector select{width:100%;min-width:0;min-height:44px}
