@@ -200,7 +200,7 @@ function categories(){
   // 세부 범주 목록. group 은 맨 위 범주 줄의 큰 묶음이다 (GROUPS).
   // 국제 경제: 환율과 시장 지표(원자재, 농산물 …). 주가 지수는 금융시장으로,
   // 한국·미국·중국 금리는 금융 시장의 금리 메뉴에 모은다.
-  const list=[{id:HOME_CAT,label:'주요 지표',group:'home'}];
+  const list=[{id:HOME_CAT,label:'관측 보고',group:'home'}];
   if(Object.keys(state.fx?.currencies||{}).length)list.push({id:FX_CAT,label:'환율',group:'intl'});   // 게시된 환율 자료가 있을 때만
   const add=(c)=>{if(!list.some(x=>x.id===c.id))list.push(c)};
   for(const m of Object.values(state.market?.items||{})){
@@ -248,7 +248,7 @@ const TRADE_SCREENS=[
   {id:'trade:goods',label:'수출입'},
   {id:'trade:fdi',label:'FDI',views:[{key:'inward',label:'대한국',series:'fdi',inbound:true},{key:'outward',label:'대세계',series:'odi',inbound:false}]},
 ];
-const GROUPS=[['home','주요 지표'],['intl','국제 경제'],['us','미국 경제'],['cn','중국 경제'],['kr','한국 경제'],['income','소득·자산'],['fin','금융 시장'],['pop','인구 동향'],['realty','부동산 시장'],['price','생활 물가'],['trade','무역·투자']];
+const GROUPS=[['home','관측 보고'],['intl','국제 경제'],['us','미국 경제'],['cn','중국 경제'],['kr','한국 경제'],['income','소득·자산'],['fin','금융 시장'],['pop','인구 동향'],['realty','부동산 시장'],['price','생활 물가'],['trade','무역·투자']];
 function groupOf(cat){return categories().find(c=>c.id===cat)?.group||'intl'}
 // 중분류는 가나다 순으로 늘어놓는다
 const SUB_ORDER={pop:['pop:age','pmap:pop','pop:move'],income:['inc:hh','inc:assets','inc:region','inc:earned'],price:['macro:생활 물가 채소','macro:생활 물가 과일','macro:생활 물가 곡물','macro:생활 물가 축산','macro:생활 물가 수산'],realty:['rmap:price','hub:supply','hub:stock'],trade:TRADE_SCREENS.map(screen=>screen.id)};
@@ -691,6 +691,12 @@ function renderTiles(){
   }
   renderMetricBar();                                  // 부동산 지표 단추는 부동산에서만 보인다
   if(state.cat===ETF_CAT){renderEtfCats();return}
+  if(state.cat===HOME_CAT){                           // 관측 보고 (12-01): 대표 칸·그래프·관심 가격 대신 나침반·스웜·기준선
+    id('combo-section').hidden=true;document.querySelector('.target-panel').hidden=true;
+    id('currency-grid').hidden=true;id('list-more').hidden=true;id('list-unit').hidden=true;
+    id('list-title').textContent='관측 보고';id('list-desc').textContent='';
+    renderObservatory();return;
+  }
   id('currency-grid').classList.remove('etf-cats');
   id('currency-grid').classList.toggle('home-grid',state.cat===HOME_CAT);   // 주요 지표: 넓은 화면은 3칸 × 2줄
   const fx=state.cat===FX_CAT;
@@ -712,7 +718,6 @@ function renderTiles(){
     ?'통화를 누르면 아래 그래프가 바뀝니다. Source: ECB statistics (유로/원 외는 ECB 기준 환율로 계산). 전일 대비와 1주·1달·1년 평균 대비는 최근 일별 기준환율을 직전 7일·30일·365일 평균과, 10년 최저는 최근 10년 중 가장 낮았던 값이고 괄호 안은 지금 값과의 차이입니다.'
     :`항목을 누르면 아래 그래프가 바뀝니다. 값은 일별 종가입니다. 전일 대비는 전 거래일과, 1주·1달·1년 평균 대비는 직전 7일·30일·365일 종가 평균과, 10년 최저는 최근 10년 최저 종가이고 괄호 안은 지금 값과의 차이입니다.${state.cat==='금리'?' 금리의 변동은 %p(두 금리의 차이)입니다.':''}`;
   id('list-unit').hidden=!fx;
-  if(state.cat===HOME_CAT)renderHomeChanges();
   const grid=id('currency-grid');grid.replaceChildren();
   const all=itemsOf(state.cat);
   // 접었을 때 보이는 칸 수: 한 줄 칸 수의 두 줄 (넓은 화면 3칸 × 2 = 6, 휴대폰 1칸이면 4)
@@ -2192,144 +2197,309 @@ async function renderWto(){
   const lg=rateEl('div','inc-legend');for(const [n,c] of Object.entries(col)){const s=rateEl('span',null,n);s.style.setProperty('--c',c);lg.appendChild(s)}box.appendChild(lg);
   box.appendChild(rateEl('p','rmap-note',`${D.note} 출처: ${D.source}.`));
 }
-// 첫 화면 '최근 변화' 판 (D-관측소-261201-12): 전날 · 1주 · 1달.
-// 요약 파일만 쓴다. 일별 지표의 1주·1달 변화는 요약에 없어서 대표 일별 지표만 항목 파일을 불러 계산한다(환율·생활 물가는 요약에 있음).
-// 월·분기 지표는 발표일 자료가 없어 1달 칸에 최근 발표값을 직전 발표와 비교한다. 늦거나 없는 자료는 '갱신 안 됨'·'자료 없음'으로 적는다.
-const HOME_PERIODS=[[1,'전날'],[7,'1주'],[30,'1달']];
-const HOME_REP_LIMIT=20;
-const HOME_SOURCES=[['fx','환율'],['ecos','한국은행'],['fred','미국 FRED'],['fsc','금융위원회'],['deposit','예금·대출 금리'],['finlife','금융상품'],['kamis','농수산물 가격'],['customs','관세청'],['pop','주민등록 인구'],['china','중국 지표'],['worldbank','세계은행 원자재'],['realty','부동산 실거래'],['krx','KRX 석유']];
-const HOME_STALE={D:9,W:16,M:100,Q:280,A:560};          // 기준 시점부터 이만큼 지나도 새 값이 없으면 '갱신 안 됨' (발표 지연 포함)
-const HOME_ENDED=3*365;                                     // 3년 넘게 멈춘 계열은 끝난 계열로 보고 빼낸다
-const DAY_MS=86400000;
-const dayOf=s=>Date.parse(String(s).slice(0,10)+'T00:00:00Z');
-const kstToday=()=>Date.parse(new Date(Date.now()+9*3600000).toISOString().slice(0,10)+'T00:00:00Z');
-state.homeChanges={period:1,series:new Map(),loading:false};
-
-function homeEntries(){
-  const cats=new Set(categories().map(c=>c.id)),out=[];
-  for(const f of FX){
-    const c=state.fx?.currencies?.[f.code];
-    if(!c?.daily_last||!cats.has(FX_CAT))continue;
-    out.push({kind:'fx',id:f.code,name:f.name,sub:'환율',cat:FX_CAT,freq:'D',date:c.daily_last[0],value:c.daily_last[1],unit:'원',absolute:false,
-      lo10:c.avg_changes?.lo10,ch:{1:c.changes?.d1,7:c.changes?.d7,30:c.changes?.d30}});
-  }
-  for(const kind of MACRO){
-    for(const [id,m] of Object.entries(state[kind]?.items||{})){
-      if(!m?.count||!Array.isArray(m.last))continue;
-      const cat=catOfSel(kind,id);if(!cats.has(cat))continue;
-      const e={kind,id,name:m.name||id,sub:m.group||'',cat,freq:m.freq||'D',date:m.last[0],value:m.last[1],unit:m.unit||'',absolute:Boolean(m.absolute),lo10:m.lo10,ch:{}};
-      if(e.freq==='D')e.ch[1]=m.chg_prev;
-      if(kind==='kamis'){                                    // KAMIS: 1주일전·1개월전 값이 요약에 있다
-        const at=prefix=>{const key=Object.keys(m.ref||{}).find(k=>k.startsWith(prefix));const past=key?m.ref[key]:null;
-          return Number.isFinite(past)&&past&&Number.isFinite(e.value)?(e.value/past-1)*100:null};
-        e.ch[7]=at('1주일전');e.ch[30]=at('1개월전');
-      }else if(e.freq!=='D'){e.ch[30]=m.chg_prev;e.release=true;}
-      else e.rep=true;
-      out.push(e);
-    }
-  }
-  return out;
+// ===== 관측 보고 (D-관측소-261201-13, 2026-12-01 사용자) =====
+// 첫 화면. 국내만. 지평 5개(1일·1주·1개월·6개월·1년).
+// ① 관측 나침반: 바퀴살 = 분야, 고리 = 지평. 칸 색 = 오른/내린 지표 우세(빨강/파랑), 진하기 = 평균 |σ|. 바늘 = 가장 크게 움직인 칸.
+// ② 충격 스웜: 지표 하나 = 점. 가로축 σ = 이번 변화 ÷ 그 지표의 지난 10년 같은 길이 변화의 평균 크기(RMS).
+//    종목·ETF(1일)는 같은 무리 안 위치(중앙값 대비, 중앙값 절대편차로 나눔).
+// ③ 기준 100 다발선: 1일·1주 = 일간 3년, 1개월·6개월 = 월간 10년, 1년 = 전체(공통 시작점). 금리는 bp 변화.
+// 늦거나 없는 자료는 칸을 차지하지 않게 계산에서 뺀다.
+const OBS_H=[[1,'1일'],[7,'1주'],[30,'1개월'],[182,'6개월'],[365,'1년']];
+const OBS_DAY=86400000;
+const OBS_STALE={D:9,W:16,M:100,Q:280,A:560};
+const OBS_SPOKES=[
+  {key:'stock',label:'주식',items:[['fsc','kospi'],['fsc','kosdaq'],['fsc','kospi200'],['fsc','kosdaq150'],['fsc','krx300'],['fsc','krx100']]},
+  {key:'bond',label:'채권·금리',items:[['fsc','ktb3y'],['fsc','ktb10y'],['fsc','ktb30y'],['fsc','ktb_idx']]},
+  {key:'fx',label:'원화 환율',items:[['fx','USD'],['fx','JPY'],['fx','EUR'],['fx','CNY']]},
+  {key:'bank',label:'예금·대출',items:[['ecos','bank_dep_time'],['ecos','bank_dep_installment'],['ecos','bank_loan_mort'],['ecos','bank_loan_credit'],['ecos','bank_loan_household']]},
+  {key:'food',label:'생활 물가',items:'kamis'},
+  {key:'price',label:'물가',items:[['ecos','cpi'],['ecos','ppi']]},
+  {key:'biz',label:'경기·생산',items:[['ecos','indprod'],['ecos','csi'],['ecos','esi'],['ecos','gdp_real']]},
+  {key:'job',label:'고용',items:[['ecos','employed'],['ecos','unemp_rate'],['ecos','emp_rate'],['ecos','ei_insured']]},
+  {key:'trade',label:'무역·첨단',items:[['ecos','exports'],['ecos','imports'],['ecos','trade_balance'],['ecos','export_index']],extra:'customs'},
+  {key:'home',label:'부동산·인구',items:[['ecos','kb_apt_all'],['ecos','kb_apt_seoul'],['ecos','kb_jeonse_seoul'],['pop','pop_all']],extra:'pop'}];
+state.obs={h:30,spoke:null,series:new Map(),prep:new Map(),stat:new Map(),busy:false,stocks:undefined,focus:null};
+const obsT=s=>Date.parse(String(s).slice(0,10)+'T00:00:00Z');
+const obsToday=()=>Date.parse(new Date(Date.now()+9*3600000).toISOString().slice(0,10)+'T00:00:00Z');
+const OBS_NS='http://www.w3.org/2000/svg';
+function obsSvg(w,h,label){const s=document.createElementNS(OBS_NS,'svg');s.setAttribute('viewBox',`0 0 ${w} ${h}`);s.setAttribute('class','obs-svg');s.setAttribute('role','img');s.setAttribute('aria-label',label);return s}
+function obsMk(svg,tag,attrs,text){const n=document.createElementNS(OBS_NS,tag);for(const k in attrs)n.setAttribute(k,attrs[k]);if(text!=null)n.textContent=text;svg.appendChild(n);return n}
+function obsItems(spoke){
+  if(spoke.items==='kamis')return Object.keys(state.kamis?.items||{}).map(id=>['kamis',id]);
+  return spoke.items;
 }
-function homeRepKeys(entries){                             // 1주·1달을 계산할 대표 일별 지표: 주요 지표 → 주가지수 → 한국·미국 일별
-  const daily=entries.filter(e=>e.rep);
-  const rank=e=>{const h=HOME_ITEMS.findIndex(([k,key])=>k===e.kind&&key===e.id);
-    return h>=0?h:/주가지수/.test(e.sub)?20:e.kind==='ecos'?40:e.kind==='fred'?50:e.kind==='fsc'?60:90};
-  return daily.filter(e=>rank(e)<90).sort((a,b)=>rank(a)-rank(b)).slice(0,HOME_REP_LIMIT).map(e=>e.kind+':'+e.id);
+function obsExtras(spoke){
+  if(spoke.extra==='customs')return Object.keys(state.customs?.items||{}).map(id=>['customs',id]);
+  if(spoke.extra==='pop')return Object.keys(state.pop?.items||{}).filter(id=>/^pop_\d\d$/.test(id)).map(id=>['pop',id]);
+  return [];
 }
-async function loadHomeSeries(keys){
-  const H=state.homeChanges;
-  const need=keys.filter(key=>!H.series.has(key));
-  if(!need.length||H.loading)return;
-  H.loading=true;
-  await Promise.allSettled(need.map(async key=>{
-    const [kind,id]=key.split(':');
-    const data=await requestJSON(`./data/${kind}/${id}.json`).catch(()=>null);
-    H.series.set(key,Array.isArray(data?.daily)?data.daily:null);
-  }));
-  H.loading=false;
-  if(state.cat===HOME_CAT)renderHomeChanges();
+function obsMeta(kind,id){
+  if(kind==='fx'){const f=fxLookup[id];return f&&state.fx?.currencies?.[id]?{name:f.name,unit:'원',absolute:false,freq:'D'}:null}
+  const m=state[kind]?.items?.[id];
+  return m?.count?{name:m.name||id,unit:m.unit||'',absolute:Boolean(m.absolute),freq:m.freq||'D'}:null;
 }
-function homeSeriesChange(e,days){
-  const rows=state.homeChanges.series.get(e.kind+':'+e.id);
-  if(rows===undefined)return undefined;                    // 아직 불러오는 중
-  if(!rows)return null;
-  const target=dayOf(e.date)-days*DAY_MS;
-  let past=null;
-  for(let i=rows.length-1;i>=0;i--){if(dayOf(rows[i][0])<=target){past=rows[i][1];break}}
-  if(!Number.isFinite(past)||!Number.isFinite(e.value)||(!e.absolute&&!past))return null;
-  return e.absolute?e.value-past:(e.value/past-1)*100;
+function obsFmt(meta,v){
+  if(!Number.isFinite(v))return '—';
+  if(!meta.absolute)return pct(v);
+  if(/%/.test(meta.unit))return pointText(v);
+  return (v>0?'+':v<0?'−':'')+prettyValue(Math.abs(v))+(meta.unit?' '+meta.unit:'');
 }
-function homeDate(e){const d=String(e.date);return e.freq==='D'?d.slice(5,10).replace('-','.'):e.freq==='Q'?d.slice(0,4)+'.'+d.slice(5,7)+' 분기':d.slice(0,4)+'.'+d.slice(5,7)}
-function renderHomeChanges(){
-  const box=id('home-changes');if(!box)return;
-  const H=state.homeChanges,P=H.period,today=kstToday();
-  const entries=homeEntries();
-  const repKeys=P>1?homeRepKeys(entries):[];
-  if(repKeys.length)loadHomeSeries(repKeys);
-  const repSet=new Set(repKeys);
-  let pending=false;
-  for(const e of entries){
-    const lag=today-dayOf(e.date);
-    e.ended=lag>HOME_ENDED*DAY_MS;
-    e.stale=!e.ended&&lag>(HOME_STALE[e.freq]||100)*DAY_MS;
-    if(P>1&&e.rep&&repSet.has(e.kind+':'+e.id)){const v=homeSeriesChange(e,P);if(v===undefined)pending=true;else e.ch[P]=v;}
-  }
-  const shown=e=>!e.stale&&!e.ended&&Number.isFinite(e.ch[P])&&Math.abs(e.ch[P])>=0.005&&(P>1||today-dayOf(e.date)<=4*DAY_MS);
-  const score=e=>{const v=Math.abs(e.ch[P]);if(!e.absolute)return v;if(/%/.test(e.unit))return v*10;
-    return Number.isFinite(e.value)&&e.value?Math.min(v/Math.abs(e.value)*100,100):0};   // 금액 차이는 지금 값 대비 크기로 견준다
-  box.replaceChildren();
-  const head=rateEl('div','home-changes-head');
-  head.append(rateEl('h2',null,'최근 변화'));
-  const buttons=rateBtns(HOME_PERIODS,P,value=>{H.period=Number(value);renderHomeChanges();});
-  head.append(buttons);box.append(head);
-  // 수집 상태: 2일 넘게 수집이 멈춘 출처, 파일이 없는 출처
-  const issues=[];
-  for(const [key,label] of HOME_SOURCES){
-    const S=state[key];
-    if(!S){issues.push(label+' 자료 없음');continue;}
-    const g=S.generated_at?Date.parse(S.generated_at):NaN;
-    if(Number.isFinite(g)&&Date.now()-g>2*DAY_MS)issues.push(`${label} 수집 멈춤 (마지막 ${inKorea(S.generated_at,true)})`);
-  }
-  box.append(rateEl('p','home-changes-status',issues.length?'갱신 안 됨 · '+issues.join(' · '):'모든 출처가 최근 2일 안에 수집되었습니다.'));
-  const grid=rateEl('div','home-changes-grid');box.append(grid);
-  for(const [grp,glabel] of GROUPS){
-    if(grp==='home')continue;
-    const mine=entries.filter(e=>groupOf(e.cat)===grp);
-    if(!mine.length)continue;
-    const live=mine.filter(shown),stale=mine.filter(e=>e.stale);
-    const card=rateEl('section','home-change-card');
-    card.append(rateEl('h3',null,glabel));
-    const subs=new Map();
-    for(const e of live){if(!subs.has(e.sub))subs.set(e.sub,[]);subs.get(e.sub).push(e);}
-    // 같은 중분류에서 값이 아주 작은 항목(가장 큰 값의 5% 미만)은 변화율이 커도 빼낸다 (예: 0.0억 달러 → -100%)
-    const big=list=>{const max=Math.max(...list.filter(e=>!/%/.test(e.unit)).map(e=>Math.abs(e.value)||0),0);
-      return list.filter(e=>/%/.test(e.unit)||!max||Math.abs(e.value)>=max*0.05)};
-    const ordered=[...subs.entries()].map(([sub,list])=>[sub,big(list).sort((a,b)=>score(b)-score(a))]).filter(([,list])=>list.length).sort((a,b)=>score(b[1][0])-score(a[1][0]));
-    for(const [sub,list] of ordered.slice(0,4)){
-      const block=rateEl('div','home-change-sub');block.append(rateEl('h4',null,sub));
-      for(const e of list.slice(0,3)){
-        const row=rateEl('button','home-change-row');row.type='button';
-        // % 단위는 %p, 금액처럼 차이로 보는 지표는 단위를 붙인 차이, 나머지는 변화율
-        const fmt=!e.absolute?pct:/%/.test(e.unit)?pointText:v=>(v>0?'+':v<0?'−':'')+prettyValue(Math.abs(v))+(e.unit?' '+e.unit:'');
-        const value=e.kind==='fx'?prettyRate(e.value):prettyValue(e.value);
-        const name=rateEl('span','home-change-name',e.name);
-        if(e.lo10!=null&&Math.abs(e.lo10)<1e-9)name.append(rateEl('em','home-change-flag','10년 최저'));
-        const change=rateEl('b',signClass(e.ch[P]),fmt(e.ch[P]));
-        row.append(name,rateEl('span','home-change-value',value+(e.unit&&e.kind!=='fx'?' '+e.unit:'')),change,rateEl('small','home-change-date',homeDate(e)));
-        row.title=`${e.name} · ${homeDate(e)} 기준 · ${e.release?'직전 발표 대비':P===1?'직전 값 대비':P+'일 전 대비'}`;
-        row.addEventListener('click',()=>{selectCategory(e.cat);const it=itemsOf(e.cat).find(i=>i.kind===e.kind&&i.id===e.id);if(it)selectItem(it);});
-        block.append(row);
+function obsKeys(h){
+  const keys=[];
+  for(const s of OBS_SPOKES){for(const [k,id] of obsItems(s))keys.push(k+':'+id);if(h>=30)for(const [k,id] of obsExtras(s))keys.push(k+':'+id);}
+  return keys.filter(key=>{const [k,id]=key.split(':');return obsMeta(k,id)});
+}
+async function obsLoad(keys){
+  const O=state.obs,need=keys.filter(k=>!O.series.has(k));
+  let next=0;
+  const worker=async()=>{while(next<need.length){const key=need[next++];const [kind,id]=key.split(':');
+    const d=await requestJSON(`./data/${kind}/${id}.json`).catch(()=>null);
+    O.series.set(key,Array.isArray(d?.daily)?d.daily.filter(r=>Number.isFinite(r?.[1])):null);
+    O.prep.delete(key);for(const [,hh] of OBS_H)O.stat.delete(key+'|'+hh);}};
+  await Promise.all(Array.from({length:6},worker));
+}
+function obsPrep(key){
+  const O=state.obs;if(O.prep.has(key))return O.prep.get(key);
+  const rows=O.series.get(key);if(!rows||rows.length<3){O.prep.set(key,null);return null}
+  const S={ts:rows.map(r=>obsT(r[0])),vs:rows.map(r=>r[1]),dates:rows.map(r=>r[0])};
+  O.prep.set(key,S);return S;
+}
+function obsIdx(ts,target){let lo=0,hi=ts.length-1,ans=-1;while(lo<=hi){const m=(lo+hi)>>1;if(ts[m]<=target){ans=m;lo=m+1}else hi=m-1}return ans}
+function obsTarget(t,h,freq){if(freq==='D'||freq==='W')return t-h*OBS_DAY;const d=new Date(t);return Date.UTC(d.getUTCFullYear(),d.getUTCMonth()-Math.round(h/30.4),1)}
+const obsApplies=(freq,h)=>freq==='D'||(freq==='W'&&h>=7)||(freq==='M'&&h>=30)||(freq==='Q'&&h>=182);
+// 지평 h 의 변화와 σ (지난 10년 같은 길이 변화의 RMS). 20개 넘게 견줄 표본이 없거나 늦은 자료면 null
+function obsStat(key,h){
+  const O=state.obs,ck=key+'|'+h;if(O.stat.has(ck))return O.stat.get(ck);
+  const [kind,id]=key.split(':'),meta=obsMeta(kind,id),S=O.series.has(key)?obsPrep(key):undefined;
+  if(S===undefined)return undefined;                      // 아직 불러오는 중
+  let out=null;
+  if(meta&&S&&obsApplies(meta.freq,h)){
+    const last=S.ts.length-1,lt=S.ts[last];
+    if(obsToday()-lt<=(OBS_STALE[meta.freq]||100)*OBS_DAY){
+      const tol=meta.freq==='D'||meta.freq==='W'?Math.max(7,h*0.2)*OBS_DAY:20*OBS_DAY;
+      const ch=i=>{const tgt=obsTarget(S.ts[i],h,meta.freq),j=obsIdx(S.ts,tgt);
+        if(j<0||j>=i||S.ts[j]<tgt-tol)return null;const a=S.vs[i],b=S.vs[j];
+        return meta.absolute?a-b:(b?(a/b-1)*100:null)};
+      const c=ch(last);
+      if(Number.isFinite(c)){
+        const from=lt-3650*OBS_DAY,step=meta.freq==='D'?Math.max(1,Math.floor(h/5)):1;
+        let sum=0,n=0;
+        for(let i=last-1;i>=0&&S.ts[i]>=from;i-=step){const v=ch(i);if(Number.isFinite(v)){sum+=v*v;n++}}
+        const sd=n>=20?Math.sqrt(sum/n):0;
+        if(sd>0)out={key,kind,id,meta,chg:c,z:c/sd,sd,date:S.dates[last],value:S.vs[last]};
       }
-      card.append(block);
     }
-    if(ordered.length>4)card.append(rateEl('p','home-change-note',`그 밖에 중분류 ${ordered.length-4}개에도 변화가 있습니다.`));
-    if(!ordered.length)card.append(rateEl('p','home-change-note',pending?'불러오는 중…':P===1?'전날 새로 나왔거나 움직인 값이 없습니다.':'이 기간 변화를 계산할 수 있는 지표가 없습니다.'));
-    if(stale.length)card.append(rateEl('p','home-change-stale',`갱신 안 됨 ${stale.length}개 · `+stale.slice(0,3).map(e=>`${e.name} (마지막 ${homeDate(e)})`).join(', ')+(stale.length>3?' 등':'')));
+  }
+  O.stat.set(ck,out);return out;
+}
+// 같은 무리 안 위치: (변화 − 중앙값) ÷ (1.4826 × 중앙값 절대편차)
+function obsCross(list){
+  const rs=list.map(x=>x.r).filter(Number.isFinite).sort((a,b)=>a-b);if(rs.length<10)return [];
+  const med=rs[rs.length>>1],dev=rs.map(r=>Math.abs(r-med)).sort((a,b)=>a-b),mad=dev[dev.length>>1]*1.4826||1;
+  return list.filter(x=>Number.isFinite(x.r)).map(x=>({...x,chg:x.r,z:(x.r-med)/mad,cross:true}));
+}
+function obsCrossLanes(){
+  const lanes=[],O=state.obs;
+  if(O.stocks?.rows&&Array.isArray(O.stocks.cols)){
+    const c=O.stocks.cols,ix=n=>c.indexOf(n),iCode=ix('srtnCd'),iName=ix('itmsNm'),iRate=ix('fltRt'),iCap=ix('mrktTotAmt');
+    const top=O.stocks.rows.filter(r=>Number.isFinite(r[iCap])).sort((a,b)=>b[iCap]-a[iCap]).slice(0,300)
+      .map(r=>({kind:'stock',id:r[iCode],name:r[iName],r:r[iRate],meta:{absolute:false,unit:''}}));
+    const pts=obsCross(top);if(pts.length)lanes.push({key:'stocks',label:'종목 300',pts,note:'시가총액 상위 300, 그날 전체 안 위치'});
+  }
+  const etf=state.etf?.items;
+  if(etf&&typeof etf==='object'){
+    const top=Object.entries(etf).filter(([,e])=>Number.isFinite(e?.d1)).sort((a,b)=>(b[1].ms||0)-(a[1].ms||0)).slice(0,200)
+      .map(([code,e])=>({kind:'etf',id:code,name:e.n||code,r:e.d1,meta:{absolute:false,unit:''}}));
+    const pts=obsCross(top);if(pts.length)lanes.push({key:'etf',label:'ETF 200',pts,note:'규모 상위 200, 그날 전체 안 위치'});
+  }
+  return lanes;
+}
+function obsOpen(p){
+  if(p.kind==='stock'){state.sel={kind:'stock',id:p.id};selectCategory(SMAP_CAT);return}
+  const cat=p.kind==='etf'?ETF_CAT:p.kind==='fx'?FX_CAT:catOfSel(p.kind,p.id);
+  selectCategory(cat);
+  const it=itemsOf(cat).find(i=>i.kind===p.kind&&i.id===p.id);if(it)selectItem(it);
+}
+function obsCell(s,h){                                       // 나침반 칸 하나: 분야 s · 지평 h
+  const pts=obsItems(s).map(([k,id])=>obsStat(k+':'+id,h)).filter(Boolean);
+  if(!pts.length)return null;
+  const mean=pts.reduce((a,p)=>a+Math.abs(p.z),0)/pts.length,net=pts.reduce((a,p)=>a+p.z,0);
+  return {pts:pts.sort((a,b)=>Math.abs(b.z)-Math.abs(a.z)),mean,net,big:pts.filter(p=>Math.abs(p.z)>=2).length};
+}
+const obsMix=(a,b,t)=>'#'+[1,3,5].map(i=>Math.round(parseInt(a.substr(i,2),16)*(1-t)+parseInt(b.substr(i,2),16)*t).toString(16).padStart(2,'0')).join('');
+const obsZ=z=>(z>=0?'+':'−')+Math.abs(z).toFixed(1)+'σ';
+function obsCompass(wrap){
+  const O=state.obs,svg=obsSvg(440,400,'관측 나침반: 분야와 기간별로 평소보다 얼마나 크게 움직였는지');
+  const info=rateEl('div','obs-info','칸에 마우스를 올리거나 누르면 그 분야·기간의 대표 지표가 나옵니다.');
+  const cx=220,cy=202,r0=50,rw=22,n=OBS_SPOKES.length;let best=null;
+  const gap=0.34,span=2*Math.PI-gap,ang0=-Math.PI/2+gap/2,angOf=x=>ang0+x/n*span;   // 12시 방향 틈: 기간 이름 자리
+  const show=(s,h,cell)=>{info.replaceChildren(rateEl('strong',null,`${s.label} · ${OBS_H.find(x=>x[0]===h)[1]}`));
+    if(!cell){info.append(rateEl('span',null,' · 이 기간에 볼 자료가 없습니다.'));return}
+    info.append(rateEl('span',null,` · 평균 ${cell.mean.toFixed(1)}σ`+(cell.big?` · 2σ 넘음 ${cell.big}개`:'')));
+    for(const p of cell.pts.slice(0,3))info.append(rateEl('span','obs-info-row',`${p.meta.name} ${obsFmt(p.meta,p.chg)} (${obsZ(p.z)})`));};
+  OBS_SPOKES.forEach((s,i)=>{
+    const a0=angOf(i),a1=angOf(i+1),P=(r,a)=>[cx+r*Math.cos(a),cy+r*Math.sin(a)];
+    OBS_H.forEach(([h],k)=>{
+      const cell=obsCell(s,h),ri=r0+k*rw,ro=ri+rw-2;
+      const [x1,y1]=P(ri,a0+0.012),[x2,y2]=P(ro,a0+0.012),[x3,y3]=P(ro,a1-0.012),[x4,y4]=P(ri,a1-0.012);
+      const on=O.h===h&&(O.spoke===s.key||!O.spoke);
+      const fill=cell?obsMix('#eef0f3',cell.net>=0?'#d03b3b':'#2563c9',Math.min(1,cell.mean/2.5)):'none';
+      const path=obsMk(svg,'path',{d:`M${x1},${y1}L${x2},${y2}A${ro},${ro} 0 0 1 ${x3},${y3}L${x4},${y4}A${ri},${ri} 0 0 0 ${x1},${y1}Z`,
+        fill,stroke:cell?(on&&O.spoke?'#0f2742':'#fff'):'#c3c9d2','stroke-width':cell?(on&&O.spoke?2:1):0.8,'stroke-dasharray':cell?'':'2 2',class:'obs-cell',tabindex:'0'});
+      path.setAttribute('aria-label',`${s.label} ${OBS_H[k][1]}`+(cell?` 평균 ${cell.mean.toFixed(1)}σ`:' 자료 없음'));
+      if(cell&&(!best||cell.mean>best.cell.mean))best={i,k,cell,s,h};
+      if(cell&&cell.big){const am=(a0+a1)/2,rm=(ri+ro)/2,m=Math.min(cell.big,4);
+        for(let j=0;j<m;j++){const aa=am+(j-(m-1)/2)*0.06;obsMk(svg,'circle',{cx:cx+rm*Math.cos(aa),cy:cy+rm*Math.sin(aa),r:1.9,fill:'#fff','pointer-events':'none'})}}
+      path.addEventListener('mouseenter',()=>show(s,h,cell));path.addEventListener('focus',()=>show(s,h,cell));
+      path.addEventListener('click',()=>{const same=O.spoke===s.key&&O.h===h;O.h=h;O.spoke=same?null:s.key;O.focus={s:s.key,h};renderObservatory()});
+    });
+    const am=(a0+a1)/2,lr=r0+5*rw+9,lx=cx+lr*Math.cos(am),ly=cy+lr*Math.sin(am),cos=Math.cos(am);
+    obsMk(svg,'text',{x:lx,y:ly+4,'text-anchor':Math.abs(cos)<0.25?'middle':cos>0?'start':'end',class:'obs-spoke'+(O.spoke===s.key?' on':'')},s.label);
+  });
+  OBS_H.forEach(([h,label],k)=>{const t=obsMk(svg,'text',{x:cx,y:cy-(r0+k*rw+7),'text-anchor':'middle',class:'obs-ring'+(O.h===h?' on':'')},label);
+    t.addEventListener('click',()=>{O.h=h;O.spoke=null;renderObservatory()})});
+  obsMk(svg,'circle',{cx,cy,r:r0-4,fill:'#fff',stroke:'#d0d5dd'});
+  if(best){
+    const ang=angOf(best.i+0.5),tr=r0+best.k*rw+rw/2;
+    obsMk(svg,'line',{x1:cx+(r0-4)*Math.cos(ang),y1:cy+(r0-4)*Math.sin(ang),x2:cx+tr*Math.cos(ang),y2:cy+tr*Math.sin(ang),stroke:'#0f2742','stroke-width':2.2,'stroke-linecap':'round','pointer-events':'none'});
+    obsMk(svg,'circle',{cx:cx+tr*Math.cos(ang),cy:cy+tr*Math.sin(ang),r:4,fill:'#0f2742','pointer-events':'none'});
+    obsMk(svg,'text',{x:cx,y:cy-4,class:'obs-needle'},best.s.label);
+    obsMk(svg,'text',{x:cx,y:cy+11,class:'obs-needle-sub'},`${OBS_H[best.k][1]} ${best.cell.mean.toFixed(1)}σ`);
+    if(!O.focus)show(best.s,best.h,best.cell);
+  }else obsMk(svg,'text',{x:cx,y:cy+4,class:'obs-needle-sub'},'불러오는 중…');
+  if(O.focus){const s=OBS_SPOKES.find(x=>x.key===O.focus.s);if(s)show(s,O.focus.h,obsCell(s,O.focus.h))}
+  const key=rateEl('div','obs-key');
+  key.append(rateEl('span','obs-key-dn','내린 지표 우세'),rateEl('span','obs-key-up','오른 지표 우세'),rateEl('span',null,'진하기 = 평균 |σ| · 흰 점 = 2σ 넘은 지표 · 점선 = 그 기간 자료 없음'));
+  wrap.append(svg,key,info);
+}
+function obsSwarm(wrap,h){
+  const O=state.obs,lanes=[];
+  for(const s of OBS_SPOKES){
+    const keys=[...obsItems(s),...(h>=30?obsExtras(s):[])].map(([k,id])=>k+':'+id);
+    const pts=[...new Map(keys.map(k=>[k,obsStat(k,h)])).values()].filter(Boolean);
+    if(pts.length)lanes.push({key:s.key,label:s.label,pts});
+    if(s.key==='stock'&&h===1)lanes.push(...obsCrossLanes());
+  }
+  if(!lanes.length){wrap.append(rateEl('p','obs-note','자료를 불러오는 중입니다.'));return}
+  const W=Math.max(320,Math.min(900,wrap.clientWidth||640)),mob=W<520,L=mob?66:84,R=W-14,X=z=>L+(Math.max(-4,Math.min(4,z))+4)/8*(R-L);
+  const layout=lanes.map(lane=>{
+    const r=lane.pts.length>120?2.4:lane.pts.length>40?3.2:4.2,d=r*2+0.6,cap=lane.pts.length>120?34:26,placed=[];
+    for(const p of [...lane.pts].sort((a,b)=>Math.abs(b.z)-Math.abs(a.z))){
+      const x=X(p.z);let dy=0;
+      for(let k=0;k<60;k++){dy=(k%2?1:-1)*Math.ceil(k/2)*d*0.9;if(Math.abs(dy)>cap){dy=Math.max(-cap,Math.min(cap,dy));break}
+        if(!placed.some(q=>Math.abs(q.x-x)<d&&Math.abs(q.dy-dy)<d))break}
+      placed.push({p,x,dy,r});
+    }
+    const half=Math.max(10,...placed.map(q=>Math.abs(q.dy)+q.r));
+    return {lane,placed,half};
+  });
+  const top=18,gap=8,H=top+layout.reduce((a,l)=>a+l.half*2+gap,0)+22;
+  const svg=obsSvg(W,H,`충격 스웜: ${OBS_H.find(x=>x[0]===h)[1]} 변화를 평소 변동 크기로 나눈 값`);
+  obsMk(svg,'rect',{x:X(-1),y:top-6,width:X(1)-X(-1),height:H-top-16,fill:'#f2f4f7'});
+  for(let z=-4;z<=4;z+=2){obsMk(svg,'line',{x1:X(z),x2:X(z),y1:top-6,y2:H-22,stroke:z?'#e4e7ec':'#98a2b3','stroke-width':1});
+    obsMk(svg,'text',{x:X(z),y:H-8,class:'obs-ax'},z?obsZ(z):'0 (평소 범위 ±1σ)')}
+  let y=top;
+  for(const {lane,placed,half} of layout){
+    const cy=y+half,dim=O.spoke&&O.spoke!==lane.key&&!(O.spoke==='stock'&&(lane.key==='stocks'||lane.key==='etf'));
+    obsMk(svg,'line',{x1:L,x2:R,y1:y+half*2+gap/2,y2:y+half*2+gap/2,stroke:'#f2f4f7'});
+    const lt=obsMk(svg,'text',{x:4,y:cy+4,class:'obs-lane'+(O.spoke===lane.key?' on':'')},lane.label);
+    lt.addEventListener('click',()=>{O.spoke=O.spoke===lane.key?null:lane.key;renderObservatory()});
+    const g=obsMk(svg,'g',{opacity:dim?0.28:1});
+    for(const q of placed){
+      const z=q.p.z,c=obsMk(g,'circle',{cx:q.x,cy:cy+q.dy,r:q.r,fill:z>=0?'#d03b3b':'#2563c9','fill-opacity':Math.abs(z)>=2?0.95:Math.abs(z)>=1?0.6:0.32,stroke:'#fff','stroke-width':q.r>3?1:0.5,class:'obs-dot'});
+      obsMk(c,'title',{},`${q.p.meta?.name||q.p.name} · ${obsFmt(q.p.meta||{absolute:false,unit:''},q.p.chg)} · ${obsZ(z)}${q.p.cross?' (무리 안 위치)':''}`);
+      c.addEventListener('click',()=>obsOpen(q.p));
+    }
+    const boxes=[];                                      // 이름 글자가 겹치면 건너뛴다
+    for(const q of placed.filter(q=>Math.abs(q.p.z)>=2)){
+      if(boxes.length>=(mob?2:4))break;
+      const text=(q.p.meta?.name||q.p.name).replace(/\s*\(.*?\)\s*/g,' ').trim().slice(0,12),w=text.length*10+4;
+      const x=Math.max(L+w/2,Math.min(R-w/2,q.x)),ty=cy+q.dy-q.r-3;
+      if(boxes.some(b=>Math.abs(b.x-x)<(b.w+w)/2&&Math.abs(b.y-ty)<12))continue;
+      boxes.push({x,y:ty,w});obsMk(g,'text',{x,y:ty,class:'obs-dot-label'},text);
+    }
+    y+=half*2+gap;
+  }
+  wrap.append(svg);
+}
+function obsMonthly(S){                                       // 일별 → 달마다 마지막 값
+  const out=[];let last=null;
+  S.dates.forEach((d,i)=>{const m=String(d).slice(0,7);if(last&&last[2]===m)last[1]=S.vs[i];else{last=[Date.parse(m+'-01T00:00:00Z'),S.vs[i],m];out.push(last)}});
+  return out.map(r=>[r[0],r[1]]);
+}
+function obsLines(wrap,h){
+  const O=state.obs,label=OBS_H.find(x=>x[0]===h)[1];
+  const spokes=OBS_SPOKES.filter(s=>!O.spoke||s.key===O.spoke||(O.spoke==='stocks'||O.spoke==='etf')&&s.key==='stock');
+  const grid=rateEl('div','obs-lines');
+  for(const s of spokes){
+    let lines=obsItems(s).map(([k,id])=>{const key=k+':'+id,S=O.series.has(key)?obsPrep(key):null,meta=obsMeta(k,id);
+      if(!S||!meta)return null;
+      if(obsToday()-S.ts.at(-1)>(OBS_STALE[meta.freq]||100)*OBS_DAY)return null;
+      let rows=h>=30&&(meta.freq==='D'||meta.freq==='W')?obsMonthly(S):S.ts.map((t,i)=>[t,S.vs[i]]);
+      if(h<30&&meta.freq!=='D')return null;
+      const end=rows.at(-1)[0],start=h<=7?end-3*365*OBS_DAY:h<365?end-10*365*OBS_DAY:-Infinity;
+      rows=rows.filter(r=>r[0]>=start);
+      return rows.length>2?{key,meta,rows,st:obsStat(key,h)}:null}).filter(Boolean);
+    if(s.items==='kamis')lines=lines.sort((a,b)=>Math.abs(b.st?.z||0)-Math.abs(a.st?.z||0)).slice(0,6);
+    const rate=lines.filter(l=>l.meta.absolute&&/%/.test(l.meta.unit)),level=lines.filter(l=>!l.meta.absolute);
+    const bp=rate.length>level.length;lines=bp?rate:level;
+    if(!lines.length)continue;
+    if(h===365){                                             // 전체: 공통 시작점. 10년 넘게 늦게 시작하는 계열은 뺀다
+      const firsts=lines.map(l=>l.rows[0][0]),early=Math.min(...firsts);
+      lines=lines.filter(l=>l.rows[0][0]<=early+3650*OBS_DAY);
+      const common=Math.max(...lines.map(l=>l.rows[0][0]));
+      lines.forEach(l=>{l.rows=l.rows.filter(r=>r[0]>=common)});
+    }
+    lines.forEach(l=>{const b=l.rows[0][1];l.pts=l.rows.map(([t,v])=>[t,bp?(v-b)*100:(b?v/b*100:null)]).filter(r=>Number.isFinite(r[1]))});
+    lines=lines.filter(l=>l.pts.length>2);if(!lines.length)continue;
+    const hi=lines.reduce((a,l)=>(Math.abs(l.st?.z||0)>Math.abs(a.st?.z||0)?l:a),lines[0]);
+    const card=rateEl('section','obs-line-card');card.append(rateEl('h4',null,s.label+(bp?' · 시작 대비 bp':' · 시작 = 100')));
+    const W=340,H=150,l0=34,r0=W-8,t0=8,b0=H-20;
+    const t1=Math.min(...lines.map(l=>l.pts[0][0])),t2=Math.max(...lines.map(l=>l.pts.at(-1)[0]));
+    const vals=lines.flatMap(l=>l.pts.map(p=>p[1]));let lo=Math.min(...vals),hiV=Math.max(...vals);
+    const log=!bp&&lo>0&&hiV/lo>20;const f=v=>log?Math.log(v):v;let fl=f(lo),fh=f(hiV);const pad=(fh-fl)*0.06||1;fl-=pad;fh+=pad;
+    const X=t=>l0+(t2>t1?(t-t1)/(t2-t1):0.5)*(r0-l0),Y=v=>t0+(fh-f(v))/(fh-fl)*(b0-t0);
+    const svg=obsSvg(W,H,`${s.label} 기준선 그림`);
+    obsMk(svg,'rect',{x:X(Math.max(t1,t2-h*OBS_DAY)),y:t0,width:Math.max(2,r0-X(Math.max(t1,t2-h*OBS_DAY))),height:b0-t0,fill:'#fff4d6'});
+    const base=bp?0:100;if(Y(base)>=t0&&Y(base)<=b0)obsMk(svg,'line',{x1:l0,x2:r0,y1:Y(base),y2:Y(base),stroke:'#98a2b3','stroke-dasharray':'3 3'});
+    [lo,hiV].forEach(v=>obsMk(svg,'text',{x:l0-4,y:Y(v)+4,class:'obs-ax',  'text-anchor':'end'},bp?Math.round(v):Math.round(v)));
+    const y1=new Date(t1).getUTCFullYear(),y2=new Date(t2).getUTCFullYear(),stepY=Math.max(1,Math.ceil((y2-y1+1)/4));
+    for(let yy=y1+1;yy<=y2;yy+=stepY){const tx=Date.UTC(yy,0,1);if(tx>t1&&tx<t2)obsMk(svg,'text',{x:X(tx),y:H-6,class:'obs-ax'},String(yy))}
+    for(const l of lines.filter(x=>x!==hi)){obsMk(svg,'path',{d:l.pts.map((p,i)=>(i?'L':'M')+X(p[0]).toFixed(1)+','+Y(p[1]).toFixed(1)).join(''),fill:'none',stroke:'#c3c9d2','stroke-width':1.2})
+      .appendChild(document.createElementNS(OBS_NS,'title')).textContent=l.meta.name}
+    const col=(hi.st?.z||0)>=0?'#d03b3b':'#2563c9';
+    obsMk(svg,'path',{d:hi.pts.map((p,i)=>(i?'L':'M')+X(p[0]).toFixed(1)+','+Y(p[1]).toFixed(1)).join(''),fill:'none',stroke:col,'stroke-width':2,'stroke-linejoin':'round'});
+    const end=hi.pts.at(-1);obsMk(svg,'circle',{cx:X(end[0]),cy:Y(end[1]),r:3.5,fill:col,stroke:'#fff','stroke-width':1.5});
+    card.append(svg);
+    const whole=bp?`${end[1]>=0?'+':''}${Math.round(end[1])}bp`:pct(end[1]-100);
+    card.append(rateEl('p','obs-line-label',`${hi.meta.name} · 구간 ${whole}`+(hi.st?` / ${label} ${obsFmt(hi.meta,hi.st.chg)} (${obsZ(hi.st.z)})`:'')));
+    card.addEventListener('click',()=>obsOpen({kind:hi.key.split(':')[0],id:hi.key.split(':')[1]}));
     grid.append(card);
   }
-  box.append(rateEl('p','home-change-note',P===1
-    ?'전날: 일별 지표의 최근 값(주말·휴일이면 직전 거래일)을 그 전 값과 비교합니다. 월·분기 지표는 1달 단추에서 봅니다.'
-    :`${P===7?'1주':'1달'}: 환율·농수산물 가격과 대표 일별 지표 ${repKeys.length}개를 ${P}일 전 값과 비교합니다. 그 밖의 일별 지표는 자료가 준비되면 넣습니다.${P===30?' 월·분기 지표는 최근 발표값을 직전 발표와 비교합니다.':''} 금리처럼 % 단위 지표의 변화는 %p입니다.`));
+  if(!grid.childElementCount)grid.append(rateEl('p','obs-note','이 기간에 그릴 자료가 아직 없습니다.'));
+  wrap.append(grid);
+}
+function renderObservatory(){
+  const box=id('home-changes');if(!box)return;box.hidden=false;
+  const O=state.obs,h=O.h,keys=obsKeys(h);
+  const missing=keys.filter(k=>!O.series.has(k));
+  if(missing.length&&!O.busy){O.busy=true;obsLoad(keys).finally(()=>{O.busy=false;if(state.cat===HOME_CAT)renderObservatory()})}
+  if(h===1&&O.stocks===undefined){O.stocks=null;requestJSON('./data/fsc/stock_latest.json').then(d=>{O.stocks=d||false}).catch(()=>{O.stocks=false}).finally(()=>{if(state.cat===HOME_CAT)renderObservatory()})}
+  box.replaceChildren();
+  const head=rateEl('div','obs-head');
+  head.append(rateBtns(OBS_H.map(([v,l])=>[v,l]),h,v=>{O.h=Number(v);O.focus=null;renderObservatory()}));
+  if(O.spoke){const sp=OBS_SPOKES.find(s=>s.key===O.spoke)?.label||(O.spoke==='stocks'?'종목':'ETF');
+    const clear=rateEl('button','obs-chip',sp+' 보기 해제 ×');clear.type='button';clear.addEventListener('click',()=>{O.spoke=null;renderObservatory()});head.append(clear)}
+  if(missing.length)head.append(rateEl('span','obs-loading',`자료 불러오는 중 ${keys.length-missing.length}/${keys.length}`));
+  box.append(head);
+  const top=rateEl('div','obs-top'),left=rateEl('div','obs-compass'),right=rateEl('div','obs-swarm');
+  right.append(rateEl('h3',null,'충격 스웜 · 평소보다 얼마나 크게 움직였나'));
+  top.append(left,right);box.append(top);
+  obsCompass(left);obsSwarm(right,h);
+  const lines=rateEl('div','obs-lines-wrap');
+  lines.append(rateEl('h3',null,'기준선 · '+(h<=7?'최근 3년 일간':h<365?'최근 10년 월간':'전체 기간')+' · 노란 띠 = '+OBS_H.find(x=>x[0]===h)[1]));
+  box.append(lines);obsLines(lines,h);
+  box.append(rateEl('p','obs-note','σ: 이번 변화를 그 지표의 지난 10년 같은 길이 변화의 평균 크기로 나눈 값(±1σ 안이면 평소 범위). 종목·ETF는 같은 날 무리 안에서의 위치입니다. 기준선은 구간 시작을 100(금리는 0bp)으로 맞추고, 가장 크게 움직인 선만 색을 넣었습니다. 늦게 나오거나 끊긴 자료는 계산에서 뺍니다. 국내 지표만 봅니다.'));
 }
 
 async function refresh(){
