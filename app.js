@@ -223,7 +223,7 @@ function categories(){
       if(name==='한국 주가지수(금융위)'){add({id:'macro:'+name,label:'국내 지수',group:'fin'});continue}
       if(name.startsWith('생활 물가 ')){add({id:'macro:'+name,label:name.slice(6),group:'price'});continue}   // 생활 물가 (KAMIS, 2026-11-27)
       if(name.startsWith('국제 ')){add({id:'macro:'+name,label:name.slice(3),group:'intl'});continue}   // FRED 원자재·달러, 세계은행
-      if(TRADE_GROUPS[name]){add({id:'macro:'+name,label:TRADE_GROUPS[name],group:'trade'});continue}   // 무역·투자 대분류 (2026-11-26)
+      if(TRADE_GROUPS[name]){add({id:'macro:'+name,label:TRADE_GROUPS[name],group:'trade',hidden:true});continue}   // 무역·투자 대분류 (2026-11-26)
       add({id:'macro:'+name,label:name.replace(/^(한국|미국|중국) /,''),group:MACRO_GROUP[kind]});
     }
   }
@@ -233,7 +233,7 @@ function categories(){
     list.push({id:'hub:supply',label:'공급',group:'realty'},{id:'hub:stock',label:'재고',group:'realty'})}   // 부동산 중분류: 가격 · 공급 · 재고 (건축HUB)   // 부동산 중분류: 가격(소분류는 화면 안 단추). 인허가·대장·사용량은 건축HUB 연결 뒤
   if(Object.keys(state.etf?.items||{}).length)list.push({id:ETF_CAT,label:'ETF',group:'fin'});
   if(state.fsc?.latest?.stock)list.push({id:SMAP_CAT,label:'주식',group:'fin'});
-  if(state.customs)list.push({id:TMAP_CAT,label:'수출입 지도',group:'trade'});
+  for(const {id,label} of TRADE_SCREENS)add({id,label,group:'trade'});
   list.push({id:WTO_CAT,label:'무역',group:'intl',hidden:!state.wtoReady});   // 국제 무역 (WTO, 2026-11-27)   // 수출입 지도 (관세청, 2026-11-27)
   if(state.inc?.hh||state.inc?.assets||state.inc?.region)for(const [cid,lab,src] of INC_CATS)if(state.inc[src])list.push({id:cid,label:lab,group:'income'});   // 소득·자산 (KOSIS, 2026-11-27)   // 주식 (금융위원회, 2026-11-27)
   return list;
@@ -243,11 +243,13 @@ function categories(){
 function marketCat(m){const g=m?.group||'기타';return g==='금리'?RATE_CAT:g}
 const CAT_ROWS=[['intl','us','cn','kr','income'],['fin','realty','price','trade','pop']];   // 아래 줄: 금융 시장 · 부동산 시장 · (생활 물가) · 무역·투자 · 인구 동향
 // 무역·투자 (2026-11-26): 한국 경제의 무역·국제투자 칸을 옮겨 온다. 네모 지도(수출입·외국인 투자·해외 투자)는 자료 경로를 정한 뒤
-const TRADE_GROUPS={'한국 무역':'수출입','한국 국제투자':'투자'};
+const TRADE_GROUPS={'한국 무역':'수출입 통계','한국 국제투자':'국제투자 통계'};
+const TRADE_SCREENS=[{id:'trade:export',label:'수출',side:0},{id:'trade:import',label:'수입',side:1},
+  {id:'trade:inward',label:'대한국 투자',series:'fdi',inbound:true},{id:'trade:outward',label:'대세계 투자',series:'odi',inbound:false}];
 const GROUPS=[['home','주요 지표'],['intl','국제 경제'],['us','미국 경제'],['cn','중국 경제'],['kr','한국 경제'],['income','소득·자산'],['fin','금융 시장'],['pop','인구 동향'],['realty','부동산 시장'],['price','생활 물가'],['trade','무역·투자']];
 function groupOf(cat){return categories().find(c=>c.id===cat)?.group||'intl'}
 // 중분류는 가나다 순으로 늘어놓는다
-const SUB_ORDER={pop:['pmap:pop','pop:age','pop:move'],income:['inc:hh','inc:assets','inc:region','inc:earned'],price:['macro:생활 물가 채소','macro:생활 물가 과일','macro:생활 물가 곡물','macro:생활 물가 축산','macro:생활 물가 수산'],realty:['rmap:price','hub:supply','hub:stock'],trade:['tmap:trade','macro:한국 무역','macro:한국 국제투자']};
+const SUB_ORDER={pop:['pmap:pop','pop:age','pop:move'],income:['inc:hh','inc:assets','inc:region','inc:earned'],price:['macro:생활 물가 채소','macro:생활 물가 과일','macro:생활 물가 곡물','macro:생활 물가 축산','macro:생활 물가 수산'],realty:['rmap:price','hub:supply','hub:stock'],trade:TRADE_SCREENS.map(screen=>screen.id)};
 function subsOf(group){const first={realty:RMAP_CAT,pop:PMAP_CAT}[group];const ord=SUB_ORDER[group];
   return categories().filter(c=>c.group===group&&!c.hidden).sort((a,b)=>ord?ord.indexOf(a.id)-ord.indexOf(b.id):first?(a.id===first?-1:b.id===first?1:0):a.label.localeCompare(b.label,'ko'))}
 const lastSub={};                                     // 묶음마다 마지막으로 본 세부 범주 (이번 방문 동안만)
@@ -421,6 +423,7 @@ function initControls(){
     const cols=(getComputedStyle(id('currency-grid')).gridTemplateColumns||'').split(' ').length;
     if(state.cat===RATE_CAT){renderRates();return}
     if(state.cat===PRODUCT_CAT)return;
+    if(TRADE_SCREENS.some(screen=>screen.id===state.cat)){state.tmap.draw?.();return}
     if(cols!==lastCols&&state.cat!==ETF_CAT){lastCols=cols;renderTiles()}
   });
   const canvas=id('combo-chart');
@@ -602,13 +605,13 @@ function renderTiles(){
     if(relations)renderKoreaRelations();else if(ages)renderPopAge();
     return;
   }
-  const tm=state.cat===TMAP_CAT;id('tmap-section').hidden=!tm;
+  const tm=TRADE_SCREENS.find(screen=>screen.id===state.cat);id('tmap-section').hidden=!tm;
   if(tm){
     for(const k of ['rmap-section','pmap-section','combo-section','hub-section','smap-section','inc-section','rate-section'])id(k).hidden=true;
     document.querySelector('.target-panel').hidden=true;id('currency-grid').hidden=true;
     renderMetricBar();id('list-more').hidden=true;id('list-unit').hidden=true;
-    id('list-title').textContent='무역·투자 · 수출입 지도';
-    id('list-desc').textContent='대륙 → 나라 → 품목(HS 2단위)으로 내려갑니다. 수출·수입·무역수지 단추로 칸 크기와 색이 바뀌고, 해 단추로 기간을 고릅니다(올해는 누계, 맨 앞은 최근 달).';
+    id('list-title').textContent='무역·투자 · '+tm.label;
+    id('list-desc').textContent='';
     renderTmap();return;
   }
   if(state.cat===WTO_CAT){
@@ -1834,47 +1837,38 @@ function renderIncRegion(box){
   }
 }
 // ---------------- 수출입 지도 (2026-11-27 계획 3단계, 관세청) ----------------
-// 대륙 → 나라 → 품목(HS 2단위). 크기 = 고른 흐름(수출·수입, 무역수지는 교역액), 색 = 전년 같은 기간 대비(무역수지는 교역액 대비 흑자·적자 비율)
-const TMAP_CAT='tmap:trade';
-state.tmap={map:undefined,path:[],flow:'e',per:null,mode:'map',product:'all'};
-
-function tradeFlowTotals(period,code,side){
-  return Object.entries(period.data).flatMap(([key,entry])=>{
-    const value=(code==='all'?entry:entry[2]?.[code])?.[side];
-    return Number.isFinite(value)&&value>0?[{key,value}]:[];
-  }).sort((a,b)=>b.value-a.value);
-}
-function tradeFlowTop(entries){
-  const peers=entries.slice(0,5);
-  if(entries.length>5)peers.push({key:'',value:entries.slice(5).reduce((sum,item)=>sum+item.value,0)});
-  return peers;
-}
-function renderTradeFlows(host,map,period,T){
-  const present=new Set();
-  for(const entry of Object.values(period.data))for(const [code,pair] of Object.entries(entry[2]||{})){
-    if(pair.some(value=>Number.isFinite(value)&&value>0))present.add(code);
-  }
-  const codes=[...present].sort();
-  if(T.product!=='all'&&!present.has(T.product))T.product='all';
-  const imports=tradeFlowTotals(period,T.product,1);
-  const exports=tradeFlowTotals(period,T.product,0);
-  const total=side=>side.reduce((sum,item)=>sum+item.value,0);
-  const fmt=value=>value>=1e8?(value/1e8).toLocaleString('ko-KR',{maximumFractionDigits:1})+'억 달러'
+// ---------------- 무역·투자 흐름과 품목 지도 ----------------
+state.tmap={map:undefined,per:null,country:{},product:{},investPeriod:{},draw:null,request:0};
+const tradePositive=value=>Number.isFinite(value)&&value>0;
+function tradeAmount(value){
+  return value>=1e8?(value/1e8).toLocaleString('ko-KR',{maximumFractionDigits:1})+'억 달러'
     :value>=1e4?(value/1e4).toLocaleString('ko-KR',{maximumFractionDigits:1})+'만 달러'
       :value.toLocaleString('ko-KR',{maximumFractionDigits:0})+'달러';
-  const panel=rateEl('section','flow-panel trade-flow');
-  panel.appendChild(rateEl('h3',null,'한국과 상대국의 품목별 수출입'));
-  panel.appendChild(flowSelect('품목',[['all','전체 품목'],...codes.map(code=>[code,code+' '+(map.hs2?.[code]||'')])],T.product,value=>{
-    T.product=value;renderTradeFlows(host,map,period,T);host.querySelector('select')?.focus({preventScroll:true});
-  }));
-  const topIn=tradeFlowTop(imports),topOut=tradeFlowTop(exports);
-  const count=Math.max(topIn.length,topOut.length);
-  if(!count){
-    panel.appendChild(rateEl('p','flow-caption','선택한 품목의 교역액이 없습니다.'));
-    host.replaceChildren(panel);return;
-  }
-  const max=Math.max(...topIn.map(row=>row.value),...topOut.map(row=>row.value));
-  const matrix=rateEl('div','trade-flow-matrix');
+}
+function tradeSortedCountries(period,side,product){
+  return Object.entries(period?.data||{}).flatMap(([key,entry])=>{
+    const value=(product?entry[2]?.[product]:entry)?.[side];
+    return tradePositive(value)?[{key,value}]:[];
+  }).sort((a,b)=>b.value-a.value);
+}
+function tradeFigure(label,periodPicker){
+  const panel=rateEl('section','flow-panel trade-dashboard');
+  const header=rateEl('header','trade-dashboard-head');
+  header.append(rateEl('h3',null,label),periodPicker);
+  const panes=rateEl('div','trade-dashboard-panes');
+  const left=rateEl('div','trade-dashboard-flow');
+  const right=rateEl('div','trade-dashboard-products');
+  panes.append(left,right);
+  const detail=rateEl('section','trade-dashboard-detail');
+  detail.setAttribute('aria-label','선택 항목 실적');
+  panel.append(header,panes,detail);
+  return {panel,left,right,detail};
+}
+function tradeRibbon(host,rows,selected,inbound,onSelect){
+  const count=rows.length;
+  if(!count)return;
+  const max=Math.max(1,...rows.map(r=>r.value));
+  const matrix=rateEl('div','trade-flow-matrix trade-single-flow'+(inbound?' inbound':' outbound'));
   matrix.style.setProperty('--trade-rows',count);
   const ns='http://www.w3.org/2000/svg';
   const svg=document.createElementNS(ns,'svg');
@@ -1882,119 +1876,156 @@ function renderTradeFlows(host,map,period,T){
   svg.setAttribute('preserveAspectRatio','none');
   svg.setAttribute('class','trade-flow-lines');
   svg.setAttribute('aria-hidden','true');
-  const inbound=rateEl('div','trade-flow-partners trade-flow-in');
-  const outbound=rateEl('div','trade-flow-partners trade-flow-out');
-  const center=rateEl('div','trade-flow-center','한국');
-  const detail=rateEl('div','flow-detail');
-  detail.setAttribute('aria-live','polite');
-  const selection=[];
-  function select(item){
-    for(const candidate of selection)candidate.button.setAttribute('aria-pressed',String(candidate===item));
-    const title=item.left?item.name+' → 한국':'한국 → '+item.name;
-    const sideTotal=total(item.left?imports:exports);
-    detail.replaceChildren(rateEl('h4',null,title),
-      rateEl('p',null,(item.left?'수입 ':'수출 ')+fmt(item.value)+' · '+(item.value/sideTotal*100).toFixed(1)+'%'));
-    if(item.key){
-      const go=rateEl('button','rate-btn','지도에서 '+item.name+' 보기');
-      go.type='button';go.addEventListener('click',()=>{
-        T.mode='map';T.flow=item.left?'i':'e';T.path=[map.continent[item.key]||'기타',item.key];renderTmap();
-      });
-      detail.appendChild(go);
-    }
-  }
-  function addSide(rows,list,left){
-    rows.forEach((item,index)=>{
-      const name=item.key?(map.names[item.key]||item.key):'기타 상대국';
-      const button=rateEl('button','trade-flow-partner');
-      button.type='button';
-      button.append(rateEl('b',null,name),rateEl('small',null,fmt(item.value)));
-      const node={...item,name,button,left};
-      button.addEventListener('click',()=>select(node));
-      list.appendChild(button);selection.push(node);
-      const line=document.createElementNS(ns,'path');
-      const y=index*40+20,mid=count*20;
-      line.setAttribute('d',left?'M 0 '+y+' C 20 '+y+',30 '+mid+',50 '+mid:'M 50 '+mid+' C 70 '+mid+',80 '+y+',100 '+y);
-      line.setAttribute('stroke-width',Math.max(.7,item.value/max*14).toFixed(2));
-      line.setAttribute('class',left?'trade-in-line':'trade-out-line');
-      svg.appendChild(line);
-    });
-  }
-  addSide(topIn,inbound,true);addSide(topOut,outbound,false);
-  const heads=rateEl('div','trade-flow-heads');
-  heads.append(rateEl('b',null,'수입 → 한국'),rateEl('b',null,'한국 → 수출'));
-  matrix.append(svg,inbound,center,outbound);
-  panel.append(heads,matrix,detail,rateEl('p','flow-caption',
-    period.label+' · 선 굵기: 교역액 · 방향별 상위 5개국과 나머지 합계 · '+(period.complete===false?'일부 상대국 미집계 · ':'')+'출처 관세청 품목별·국가별 수출입실적'));
-  host.replaceChildren(panel);
-  if(selection.length)select(selection.reduce((best,item)=>item.value>best.value?item:best));
+  const peers=rateEl('div','trade-flow-partners '+(inbound?'trade-flow-in':'trade-flow-out'));
+  const center=rateEl('span','trade-flow-center','한국');
+  rows.forEach((row,i)=>{
+    const node=rateEl('button','trade-flow-partner');
+    node.type='button';
+    node.setAttribute('aria-pressed',String(row.key===selected));
+    node.append(rateEl('b',null,row.name),rateEl('small',null,row.amount));
+    node.addEventListener('click',()=>onSelect(row.key));
+    peers.appendChild(node);
+    const path=document.createElementNS(ns,'path');
+    const y=i*40+20,mid=count*20;
+    path.setAttribute('d',inbound?'M 0 '+y+' C 30 '+y+',55 '+mid+',100 '+mid:'M 0 '+mid+' C 42 '+mid+',65 '+y+',100 '+y);
+    path.setAttribute('stroke-width',Math.max(.7,row.value/max*14).toFixed(2));
+    path.setAttribute('class',inbound?'trade-in-line':'trade-out-line');
+    svg.appendChild(path);
+  });
+  matrix.append(svg,peers,center);host.appendChild(matrix);
 }
-
-async function renderTmap(){
-  const T=state.tmap,tree=id('tmap-tree');
-  if(T.map===undefined){tree.textContent='자료를 불러오는 중…';T.map=await requestJSON('./data/customs/map.json').catch(()=>null)}
-  const M=T.map;
-  const pb=id('tmap-btns');pb.replaceChildren();
-  if(!M?.periods){tree.textContent='수출입 지도 자료를 아직 만들지 못했습니다 (관세청 자료를 나라·품목별로 모으는 중).';return}
-  if(!M.order.includes(T.per))T.per=M.order.filter(k=>!k.startsWith('m')&&M.periods[k]?.cmp).pop()||M.order[M.order.length-1];   // 기본: 올해 누계(없으면 최근 해)
-  pb.appendChild(rateBtns([['map','지도'],['flow','품목 흐름']],T.mode,v=>{T.mode=v;renderTmap()}));
-  id('tmap-crumbs').hidden=T.mode==='flow';
-  id('tmap-legend').hidden=T.mode==='flow';
-  tree.classList.toggle('flow-trade-host',T.mode==='flow');
-  if(T.mode==='map')pb.appendChild(rateBtns([['e','수출'],['i','수입'],['b','무역수지']],T.flow,v=>{T.flow=v;renderTmap()}));
-  pb.appendChild(rateBtns(M.order.slice().reverse().map(k=>[k,M.periods[k].label+(M.periods[k].complete===false?'*':'')]),T.per,v=>{T.per=v;renderTmap()}));
-  const P=M.periods[T.per],C=P.cmp?M.periods[P.cmp]:null;
-  if(T.mode==='flow'){
-    id('tmap-note').textContent=P.label;
-    id('tmap-note2').textContent='';
-    renderTradeFlows(tree,M,P,T);
+function showTradeCountries(host,period,side,product,country,map){
+  const direction=side===0?'수출':'수입';
+  host.replaceChildren();
+  if(!product){host.appendChild(rateEl('p','flow-caption','품목 칸을 누르면 국가별 '+direction+' 실적이 나옵니다.'));return}
+  const name=map.hs2?.[product]||product;
+  const rows=tradeSortedCountries(period,side,product);
+  const max=rows[0]?.value||1;
+  host.appendChild(rateEl('h4',null,name+' · 국가별 '+direction));
+  const list=rateEl('ol','trade-country-performance');
+  list.setAttribute('aria-label','국가별 '+direction+' 실적');
+  for(const row of rows){
+    const item=rateEl('li',row.key===country?'selected':'');
+    const bar=rateEl('span','trade-performance-bar');
+    bar.style.setProperty('--trade-size',row.value/max*100+'%');
+    item.append(rateEl('span',null,map.names?.[row.key]||row.key),bar,rateEl('b',null,tradeAmount(row.value)));
+    list.appendChild(item);
+  }
+  host.appendChild(list);
+}
+function showTradeSplit(host,map,config){
+  const T=state.tmap;
+  const usable=map.order.filter(key=>map.periods[key]?.data);
+  if(!usable.length){host.textContent='공개 수출입 기간이 없습니다.';return}
+  if(!usable.includes(T.per))T.per=usable.findLast(key=>!key.startsWith('m')&&map.periods[key].cmp)||usable.at(-1);
+  const period=map.periods[T.per],prior=map.periods[period.cmp];
+  const {side,label,id:cat}=config;
+  const rows=tradeSortedCountries(period,side);
+  const country=T.country[cat]=rows.some(row=>row.key===T.country[cat])?T.country[cat]:rows[0]?.key;
+  const countryName=map.names?.[country]||country||'상대국';
+  const head=flowSelect('기간',usable.slice().reverse().map(key=>[key,map.periods[key].label+(map.periods[key].complete===false?' · 일부 미집계':'')]),T.per,value=>{
+    T.per=value;showTradeSplit(host,map,config);host.querySelector('.trade-dashboard-head select')?.focus({preventScroll:true});
+  });
+  const {panel,left,right,detail}=tradeFigure(label,head);
+  const direction=side===0?'한국 → 상대국':'상대국 → 한국';
+  left.appendChild(rateEl('h4',null,direction));
+  if(!rows.length){left.appendChild(rateEl('p','flow-caption','선택한 기간의 공개 자료가 없습니다.'));host.replaceChildren(panel);return}
+  const nameOf=key=>map.names?.[key]||key;
+  function chooseCountry(key,focus){
+    T.country[cat]=key;showTradeSplit(host,map,config);
+    host.querySelector(focus)?.focus({preventScroll:true});
+  }
+  left.appendChild(flowSelect('상대국',rows.map(({key})=>[key,nameOf(key)]).sort((a,b)=>a[1].localeCompare(b[1],'ko')),country,key=>chooseCountry(key,'.trade-dashboard-flow select')));
+  const visible=rows.slice(0,6);
+  if(!visible.some(row=>row.key===country))visible[visible.length-1]=rows.find(row=>row.key===country);
+  tradeRibbon(left,visible.map(row=>({...row,name:nameOf(row.key),amount:tradeAmount(row.value)})),country,side===1,
+    key=>chooseCountry(key,'.trade-flow-partner[aria-pressed="true"]'));
+  left.appendChild(rateEl('p','flow-caption','선 굵기 · '+label+'액'));
+  const products=Object.entries(period.data[country]?.[2]||{}).flatMap(([key,pair])=>{
+    const value=pair[side];
+    if(!tradePositive(value))return [];
+    const previous=prior?.data?.[country]?.[2]?.[key]?.[side];
+    return [{key,n:value,label:map.hs2?.[key]||key,change:tradePositive(previous)?(value/previous-1)*100:null}];
+  }).sort((a,b)=>b.n-a.n);
+  if(!products.some(row=>row.key===T.product[cat]))T.product[cat]=null;
+  const mapTree=rateEl('div','rmap-tree trade-product-map');
+  mapTree.setAttribute('aria-label',countryName+' 품목별 '+label+' 지도');
+  right.append(rateEl('h4',null,countryName+' · 품목별 '+label),mapTree);
+  right.appendChild(rateEl('p','flow-caption','칸 크기 · '+label+'액　색 · 전년 같은 기간 대비'));
+  panel.appendChild(rateEl('p','flow-caption',period.label+(period.complete===false?' · 일부 상대국 미집계':'')+' · 품목 HS 2단위 · 출처 관세청'));
+  host.replaceChildren(panel);
+  const renderMap=()=>{
+    if(!mapTree.isConnected)return;
+    mapTree.replaceChildren();
+    if(!products.length){mapTree.textContent='이 국가의 공개 품목 자료가 없습니다.';return}
+    tmCells(mapTree,products,{
+      oneClick:true,stOf:item=>item.change,tone:value=>rmapTone(value==null?null:value/3),
+      isOn:item=>item.key===T.product[cat],
+      layouts:item=>[[{cls:'nm',text:item.label},{cls:'big',text:tradeAmount(item.n)}],[{cls:'nm',text:item.label}]],
+      tipLines:item=>[item.label,tradeAmount(item.n),item.change==null?'전년 비교 자료 없음':'전년 대비 '+item.change.toFixed(1)+'%'],
+      go:item=>{
+        T.product[cat]=item.key;
+        for(const node of mapTree.querySelectorAll('[data-tm-key]')){
+          const selected=node.dataset.tmKey===item.key;
+          node.classList.toggle('on',selected);node.setAttribute('aria-pressed',String(selected));
+        }
+        showTradeCountries(detail,period,side,item.key,country,map);
+      },
+    });
+  };
+  T.draw=renderMap;
+  renderMap();
+  showTradeCountries(detail,period,side,T.product[cat],country,map);
+}
+async function showInvestmentSplit(host,config,request){
+  const data=await rateSeries('./data/ecos/'+config.series+'.json');
+  const T=state.tmap;
+  if(request!==T.request||state.cat!==config.id)return;
+  const rows=data.filter(row=>Number.isFinite(row[1])).slice(-40).reverse();
+  if(!rows.length){host.textContent='공개 투자 자료가 없습니다.';return}
+  const dateLabel=date=>config.inbound?date.slice(0,4)+'년 '+(Math.floor((Number(date.slice(5,7))-1)/3)+1)+'분기':date.slice(0,7);
+  const row=rows.find(([date])=>date===T.investPeriod[config.id])||rows[0];
+  const [date,value]=row;
+  const amount=value.toLocaleString('ko-KR',{maximumFractionDigits:2})+'억 달러';
+  const picker=flowSelect('기간',rows.map(([d])=>[d,dateLabel(d)]),date,d=>{
+    T.investPeriod[config.id]=d;renderTmap(true);
+  });
+  const {panel,left,right,detail}=tradeFigure(config.label,picker);
+  left.appendChild(rateEl('h4',null,config.inbound?'세계 → 한국':'한국 → 세계'));
+  function showTrend(){
+    detail.replaceChildren(rateEl('h4',null,'전체 신고금액 추이'));
+    const name='신고금액 (억 달러)',sample=rows.filter(([d])=>d<=date).slice(0,12).reverse().map(([d,v])=>[d.slice(0,7),v]);
+    detail.appendChild(incSvg({[name]:sample},[name],'M',detail.clientWidth||390,{[name]:'#175ac4'},{
+      dates:sample.map(([d])=>d),formatAxis:v=>v.toFixed(0),formatDate:d=>dateLabel(d).replace('년 ','·'),
+    }));
+  }
+  tradeRibbon(left,[{key:'world',name:'세계 전체',value:Math.abs(value),amount}], 'world',config.inbound,showTrend);
+  right.appendChild(rateEl('h4',null,'전체 투자'));
+  const tile=rateEl('button','trade-invest-total');
+  tile.type='button';tile.append(rateEl('span',null,'직접투자 신고금액'),rateEl('b',null,amount));
+  tile.addEventListener('click',showTrend);
+  right.append(tile,rateEl('p','flow-caption','국가·업종별 실적 자료는 게시 대기 중입니다.'));
+  panel.appendChild(rateEl('p','flow-caption','출처 한국은행 ECOS · '+dateLabel(date)));
+  host.replaceChildren(panel);showTrend();
+}
+async function renderTmap(restorePeriodFocus=false){
+  const host=id('tmap-tree'),config=TRADE_SCREENS.find(screen=>screen.id===state.cat);
+  if(!config)return;
+  const T=state.tmap,request=++T.request;
+  T.draw=null;
+  host.replaceChildren(rateEl('p','flow-caption','공개 자료를 불러오는 중…'));
+  if(config.series){
+    await showInvestmentSplit(host,config,request);
+    if(restorePeriodFocus&&request===T.request)host.querySelector('.trade-dashboard-head select')?.focus({preventScroll:true});
     return;
   }
-  const [ct,cc]=T.path;
-  const f=T.flow;
-  const val=(x)=>!x?0:f==='e'?x[0]:f==='i'?x[1]:x[0]+x[1];
-  const tone=(cur,old)=>{
-    if(f==='b'){const tr=cur[0]+cur[1];return tr?((cur[0]-cur[1])/tr*100):null}
-    const a=val(cur),b=val(old);return b>0?((a/b-1)*100):null;
-  };
-  let items=[],lvl;
-  const sumC=(data,filter)=>{const o={};for(const [k,v] of Object.entries(data||{})){if(!filter(k))continue;const g=o[M.continent[k]||'기타']??=[0,0,0];g[0]+=v[0];g[1]+=v[1];g[2]++}return o};
-  if(!ct){
-    lvl=0;const cur=sumC(P.data,()=>true),old=C?sumC(C.data,()=>true):{};
-    items=Object.entries(cur).map(([k,v])=>({key:k,label:k,n:val(v),v:val(v),st:{p:tone(v,old[k]),cur:v,cnt:v[2]}}));
-  }else if(!cc){
-    lvl=1;items=Object.entries(P.data).filter(([k])=>(M.continent[k]||'기타')===ct).map(([k,v])=>({key:k,label:M.names[k]||k,n:val(v),v:val(v),st:{p:tone(v,C?.data?.[k]),cur:v}}));
-  }else{
-    lvl=2;const hs=P.data[cc]?.[2]||{},ohs=C?.data?.[cc]?.[2]||{};
-    items=Object.entries(hs).map(([h,v])=>({key:h,label:`${h} ${M.hs2[h]||''}`.trim(),n:val(v),v:val(v),st:{p:tone(v,ohs[h]),cur:v}}));
-  }
-  items=items.filter(t=>t.v>0).sort((a,b)=>b.v-a.v);
-  const conts=[...new Set(Object.keys(P.data).map(k=>M.continent[k]||'기타'))];
-  tmCrumbs(id('tmap-crumbs'),[{name:'전체'},{name:'대륙',label:ct,options:async()=>conts.map(k=>[k,k])},
-    {name:'나라',label:cc?(M.names[cc]||cc):null,options:async()=>Object.keys(P.data).filter(k=>(M.continent[k]||'기타')===ct).sort((a,b)=>val(P.data[b])-val(P.data[a])).map(k=>[k,M.names[k]||k])}],
-    T.path,np=>{T.path=np;renderTmap()});
-  const usd=v=>v>=1e8?`${(v/1e8).toLocaleString('ko-KR',{maximumFractionDigits:v>=1e10?0:1})}억 달러`:`${(v/1e4).toLocaleString('ko-KR',{maximumFractionDigits:0})}만 달러`;
-  const tot=items.reduce((a,t)=>a+t.v,0);
-  id('tmap-note').textContent=`${P.label} · ${f==='e'?'수출':f==='i'?'수입':'교역'} ${usd(tot)}`;
-  tree.replaceChildren();
-  const pc=v=>v==null?'—':`${v>0?'+':''}${Number(v).toFixed(1)}%`;
-  const scale=f==='b'?10:3;    // 색 경계: 증감률 ±3·±9%, 무역수지 비율 ±10·±30%
-  const narrow=window.matchMedia('(max-width:540px)').matches;
-  tmCells(tree,tmLimit(items,narrow?60:120),{
-    etcText:t=>usd(t.n),stOf:t=>t.st,tone:st=>rmapTone(st?.p==null?null:st.p/scale*1),isOn:()=>false,unit:'',
-    layouts:(t,st)=>{const nm={cls:'nm',text:t.label},b={cls:'big',text:f==='b'?usd(Math.abs(st.cur[0]-st.cur[1])).replace(/^/,st.cur[0]>=st.cur[1]?'흑자 ':'적자 '):usd(val(st.cur))},
-      sub={cls:'sub',text:f==='b'?`교역액 대비 ${pc(st.p)}`:`전년 같은 기간 대비 ${pc(st.p)}`};
-      return [[nm,b,sub],[nm,b],[{cls:'mix',text:`${tmShort(t.label)} ${f==='b'?pc(st.p):usd(val(st.cur))}`}],[nm]]},
-    tipLines:(t,st)=>[t.label,`수출 ${usd(st.cur[0])} · 수입 ${usd(st.cur[1])}`,`무역수지 ${st.cur[0]>=st.cur[1]?'흑자':'적자'} ${usd(Math.abs(st.cur[0]-st.cur[1]))}`,
-      ...(f!=='b'?[`전년 같은 기간 대비 ${pc(st.p)}`]:[]),...(st.cnt?[`${st.cnt}개 나라`]:[])],
-    hint:lvl<2?'한 번 더 누르면 안으로 들어갑니다':'',
-    go:t=>{if(lvl===0)T.path=[t.key];else if(lvl===1)T.path=[ct,t.key];else return;renderTmap()}});
-  const b1=scale,b3=scale*3;
-  tmLegend(id('tmap-legend'),f==='b'?[['rc-up2',`흑자 ${b3}% 이상`],['rc-up1',`흑자 ${b1}~${b3}%`],['rc-flat',`±${b1}%`],['rc-dn1',`적자 ${b1}~${b3}%`],['rc-dn2',`적자 ${b3}% 이상`]]
-    :[['rc-up2',`+${b3}% 이상`],['rc-up1',`+${b1}~${b3}%`],['rc-flat',`-${b1}~+${b1}%`],['rc-dn1',`-${b1}~-${b3}%`],['rc-dn2',`-${b3}% 이하`]],
-    `칸 크기: ${f==='e'?'수출액':f==='i'?'수입액':'교역액(수출+수입)'} · 색: ${f==='b'?'무역수지 ÷ 교역액':'전년 같은 기간 대비 증감률'}. 오르면(흑자면) 빨강, 내리면(적자면) 파랑. `+
-    `품목은 HS 2단위(류). * 표시 기간은 아직 모든 나라를 받지 못함. 출처: 관세청 품목별·국가별 수출입실적.`);
-  id('tmap-note2').textContent=tmTapNote();
+  T.map??=requestJSON('./data/customs/map.json').catch(()=>null);
+  const map=await T.map;
+  if(request!==T.request||state.cat!==config.id)return;
+  if(!map?.order||!map.periods){host.textContent='공개 수출입 자료를 불러오지 못했습니다.';return}
+  showTradeSplit(host,map,config);
 }
+
 // ---------------- 국제 무역 (2026-11-27 계획 7단계, WTO) ----------------
 // 주요 20개 경제의 평균 관세율(연)과 서비스 수출입(연). 위: 최근 해 순위 막대, 아래: 고른 나라 추이
 const WTO_CAT='wto:trade';
@@ -2818,6 +2849,7 @@ function tmCells(tree,shown,o){
     }
     const lines2=t.etc?[t.label,etcN,...(t.names||[]).slice(0,8),(t.names||[]).length>8?'…':''].filter(Boolean):o.tipLines(t,st);
     b.title=lines2.join('\n');b.setAttribute('aria-label',lines2.join(', '));
+    if(o.oneClick&&!t.etc){b.dataset.tmKey=t.key;b.setAttribute('aria-pressed',String(o.isOn(t)))}
     if(!fit||!layouts[fit.li].some(line=>line.text===t.label||line.text.startsWith(t.label+' '))){
       const item=document.createElement('li');
       const label=document.createElement(t.etc?'strong':'button');
@@ -2828,7 +2860,7 @@ function tmCells(tree,shown,o){
     }
     b.addEventListener('click',()=>{
       // 마우스: 누르면 바로 아래 단계로 (정보는 올려 두면 보임). 손가락(휴대전화): 첫 누름은 정보, 같은 칸을 한 번 더 누르면 아래 단계로 (2026-11-26 23시)
-      if(!t.etc&&(!touch||tipKey===t.key)){o.go(t);return}
+      if(!t.etc&&(o.oneClick||!touch||tipKey===t.key)){o.go(t);return}
       tipKey=t.key;tip.replaceChildren(...lines2.map((l,i)=>{const e=document.createElement(i?'span':'strong');e.textContent=l;return e}));
       const hint=document.createElement('small');
       const showChart=!t.etc&&o.chartHint?.(t);
