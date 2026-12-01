@@ -584,6 +584,7 @@ function renderSelected(){
 function renderTiles(){
   const tm=TRADE_SCREENS.find(screen=>screen.id===state.cat);
   id('list-section').hidden=Boolean(tm)||state.cat===POP_AGE_CAT;   // 인구 구조: 머리글 대신 화면 안 선택 칸
+  id('home-changes').hidden=state.cat!==HOME_CAT;
   const moves=state.cat===POP_MOVE_CAT;
   id('pop-move-section').hidden=!moves;
   const food=isFood(state.cat);
@@ -711,6 +712,7 @@ function renderTiles(){
     ?'통화를 누르면 아래 그래프가 바뀝니다. Source: ECB statistics (유로/원 외는 ECB 기준 환율로 계산). 전일 대비와 1주·1달·1년 평균 대비는 최근 일별 기준환율을 직전 7일·30일·365일 평균과, 10년 최저는 최근 10년 중 가장 낮았던 값이고 괄호 안은 지금 값과의 차이입니다.'
     :`항목을 누르면 아래 그래프가 바뀝니다. 값은 일별 종가입니다. 전일 대비는 전 거래일과, 1주·1달·1년 평균 대비는 직전 7일·30일·365일 종가 평균과, 10년 최저는 최근 10년 최저 종가이고 괄호 안은 지금 값과의 차이입니다.${state.cat==='금리'?' 금리의 변동은 %p(두 금리의 차이)입니다.':''}`;
   id('list-unit').hidden=!fx;
+  if(state.cat===HOME_CAT)renderHomeChanges();
   const grid=id('currency-grid');grid.replaceChildren();
   const all=itemsOf(state.cat);
   // 접었을 때 보이는 칸 수: 한 줄 칸 수의 두 줄 (넓은 화면 3칸 × 2 = 6, 휴대폰 1칸이면 4)
@@ -2190,6 +2192,146 @@ async function renderWto(){
   const lg=rateEl('div','inc-legend');for(const [n,c] of Object.entries(col)){const s=rateEl('span',null,n);s.style.setProperty('--c',c);lg.appendChild(s)}box.appendChild(lg);
   box.appendChild(rateEl('p','rmap-note',`${D.note} 출처: ${D.source}.`));
 }
+// 첫 화면 '최근 변화' 판 (D-관측소-261201-12): 전날 · 1주 · 1달.
+// 요약 파일만 쓴다. 일별 지표의 1주·1달 변화는 요약에 없어서 대표 일별 지표만 항목 파일을 불러 계산한다(환율·생활 물가는 요약에 있음).
+// 월·분기 지표는 발표일 자료가 없어 1달 칸에 최근 발표값을 직전 발표와 비교한다. 늦거나 없는 자료는 '갱신 안 됨'·'자료 없음'으로 적는다.
+const HOME_PERIODS=[[1,'전날'],[7,'1주'],[30,'1달']];
+const HOME_REP_LIMIT=20;
+const HOME_SOURCES=[['fx','환율'],['ecos','한국은행'],['fred','미국 FRED'],['fsc','금융위원회'],['deposit','예금·대출 금리'],['finlife','금융상품'],['kamis','농수산물 가격'],['customs','관세청'],['pop','주민등록 인구'],['china','중국 지표'],['worldbank','세계은행 원자재'],['realty','부동산 실거래'],['krx','KRX 석유']];
+const HOME_STALE={D:9,W:16,M:100,Q:280,A:560};          // 기준 시점부터 이만큼 지나도 새 값이 없으면 '갱신 안 됨' (발표 지연 포함)
+const HOME_ENDED=3*365;                                     // 3년 넘게 멈춘 계열은 끝난 계열로 보고 빼낸다
+const DAY_MS=86400000;
+const dayOf=s=>Date.parse(String(s).slice(0,10)+'T00:00:00Z');
+const kstToday=()=>Date.parse(new Date(Date.now()+9*3600000).toISOString().slice(0,10)+'T00:00:00Z');
+state.homeChanges={period:1,series:new Map(),loading:false};
+
+function homeEntries(){
+  const cats=new Set(categories().map(c=>c.id)),out=[];
+  for(const f of FX){
+    const c=state.fx?.currencies?.[f.code];
+    if(!c?.daily_last||!cats.has(FX_CAT))continue;
+    out.push({kind:'fx',id:f.code,name:f.name,sub:'환율',cat:FX_CAT,freq:'D',date:c.daily_last[0],value:c.daily_last[1],unit:'원',absolute:false,
+      lo10:c.avg_changes?.lo10,ch:{1:c.changes?.d1,7:c.changes?.d7,30:c.changes?.d30}});
+  }
+  for(const kind of MACRO){
+    for(const [id,m] of Object.entries(state[kind]?.items||{})){
+      if(!m?.count||!Array.isArray(m.last))continue;
+      const cat=catOfSel(kind,id);if(!cats.has(cat))continue;
+      const e={kind,id,name:m.name||id,sub:m.group||'',cat,freq:m.freq||'D',date:m.last[0],value:m.last[1],unit:m.unit||'',absolute:Boolean(m.absolute),lo10:m.lo10,ch:{}};
+      if(e.freq==='D')e.ch[1]=m.chg_prev;
+      if(kind==='kamis'){                                    // KAMIS: 1주일전·1개월전 값이 요약에 있다
+        const at=prefix=>{const key=Object.keys(m.ref||{}).find(k=>k.startsWith(prefix));const past=key?m.ref[key]:null;
+          return Number.isFinite(past)&&past&&Number.isFinite(e.value)?(e.value/past-1)*100:null};
+        e.ch[7]=at('1주일전');e.ch[30]=at('1개월전');
+      }else if(e.freq!=='D'){e.ch[30]=m.chg_prev;e.release=true;}
+      else e.rep=true;
+      out.push(e);
+    }
+  }
+  return out;
+}
+function homeRepKeys(entries){                             // 1주·1달을 계산할 대표 일별 지표: 주요 지표 → 주가지수 → 한국·미국 일별
+  const daily=entries.filter(e=>e.rep);
+  const rank=e=>{const h=HOME_ITEMS.findIndex(([k,key])=>k===e.kind&&key===e.id);
+    return h>=0?h:/주가지수/.test(e.sub)?20:e.kind==='ecos'?40:e.kind==='fred'?50:e.kind==='fsc'?60:90};
+  return daily.filter(e=>rank(e)<90).sort((a,b)=>rank(a)-rank(b)).slice(0,HOME_REP_LIMIT).map(e=>e.kind+':'+e.id);
+}
+async function loadHomeSeries(keys){
+  const H=state.homeChanges;
+  const need=keys.filter(key=>!H.series.has(key));
+  if(!need.length||H.loading)return;
+  H.loading=true;
+  await Promise.allSettled(need.map(async key=>{
+    const [kind,id]=key.split(':');
+    const data=await requestJSON(`./data/${kind}/${id}.json`).catch(()=>null);
+    H.series.set(key,Array.isArray(data?.daily)?data.daily:null);
+  }));
+  H.loading=false;
+  if(state.cat===HOME_CAT)renderHomeChanges();
+}
+function homeSeriesChange(e,days){
+  const rows=state.homeChanges.series.get(e.kind+':'+e.id);
+  if(rows===undefined)return undefined;                    // 아직 불러오는 중
+  if(!rows)return null;
+  const target=dayOf(e.date)-days*DAY_MS;
+  let past=null;
+  for(let i=rows.length-1;i>=0;i--){if(dayOf(rows[i][0])<=target){past=rows[i][1];break}}
+  if(!Number.isFinite(past)||!Number.isFinite(e.value)||(!e.absolute&&!past))return null;
+  return e.absolute?e.value-past:(e.value/past-1)*100;
+}
+function homeDate(e){const d=String(e.date);return e.freq==='D'?d.slice(5,10).replace('-','.'):e.freq==='Q'?d.slice(0,4)+'.'+d.slice(5,7)+' 분기':d.slice(0,4)+'.'+d.slice(5,7)}
+function renderHomeChanges(){
+  const box=id('home-changes');if(!box)return;
+  const H=state.homeChanges,P=H.period,today=kstToday();
+  const entries=homeEntries();
+  const repKeys=P>1?homeRepKeys(entries):[];
+  if(repKeys.length)loadHomeSeries(repKeys);
+  const repSet=new Set(repKeys);
+  let pending=false;
+  for(const e of entries){
+    const lag=today-dayOf(e.date);
+    e.ended=lag>HOME_ENDED*DAY_MS;
+    e.stale=!e.ended&&lag>(HOME_STALE[e.freq]||100)*DAY_MS;
+    if(P>1&&e.rep&&repSet.has(e.kind+':'+e.id)){const v=homeSeriesChange(e,P);if(v===undefined)pending=true;else e.ch[P]=v;}
+  }
+  const shown=e=>!e.stale&&!e.ended&&Number.isFinite(e.ch[P])&&Math.abs(e.ch[P])>=0.005&&(P>1||today-dayOf(e.date)<=4*DAY_MS);
+  const score=e=>{const v=Math.abs(e.ch[P]);if(!e.absolute)return v;if(/%/.test(e.unit))return v*10;
+    return Number.isFinite(e.value)&&e.value?Math.min(v/Math.abs(e.value)*100,100):0};   // 금액 차이는 지금 값 대비 크기로 견준다
+  box.replaceChildren();
+  const head=rateEl('div','home-changes-head');
+  head.append(rateEl('h2',null,'최근 변화'));
+  const buttons=rateBtns(HOME_PERIODS,P,value=>{H.period=Number(value);renderHomeChanges();});
+  head.append(buttons);box.append(head);
+  // 수집 상태: 2일 넘게 수집이 멈춘 출처, 파일이 없는 출처
+  const issues=[];
+  for(const [key,label] of HOME_SOURCES){
+    const S=state[key];
+    if(!S){issues.push(label+' 자료 없음');continue;}
+    const g=S.generated_at?Date.parse(S.generated_at):NaN;
+    if(Number.isFinite(g)&&Date.now()-g>2*DAY_MS)issues.push(`${label} 수집 멈춤 (마지막 ${inKorea(S.generated_at,true)})`);
+  }
+  box.append(rateEl('p','home-changes-status',issues.length?'갱신 안 됨 · '+issues.join(' · '):'모든 출처가 최근 2일 안에 수집되었습니다.'));
+  const grid=rateEl('div','home-changes-grid');box.append(grid);
+  for(const [grp,glabel] of GROUPS){
+    if(grp==='home')continue;
+    const mine=entries.filter(e=>groupOf(e.cat)===grp);
+    if(!mine.length)continue;
+    const live=mine.filter(shown),stale=mine.filter(e=>e.stale);
+    const card=rateEl('section','home-change-card');
+    card.append(rateEl('h3',null,glabel));
+    const subs=new Map();
+    for(const e of live){if(!subs.has(e.sub))subs.set(e.sub,[]);subs.get(e.sub).push(e);}
+    // 같은 중분류에서 값이 아주 작은 항목(가장 큰 값의 5% 미만)은 변화율이 커도 빼낸다 (예: 0.0억 달러 → -100%)
+    const big=list=>{const max=Math.max(...list.filter(e=>!/%/.test(e.unit)).map(e=>Math.abs(e.value)||0),0);
+      return list.filter(e=>/%/.test(e.unit)||!max||Math.abs(e.value)>=max*0.05)};
+    const ordered=[...subs.entries()].map(([sub,list])=>[sub,big(list).sort((a,b)=>score(b)-score(a))]).filter(([,list])=>list.length).sort((a,b)=>score(b[1][0])-score(a[1][0]));
+    for(const [sub,list] of ordered.slice(0,4)){
+      const block=rateEl('div','home-change-sub');block.append(rateEl('h4',null,sub));
+      for(const e of list.slice(0,3)){
+        const row=rateEl('button','home-change-row');row.type='button';
+        // % 단위는 %p, 금액처럼 차이로 보는 지표는 단위를 붙인 차이, 나머지는 변화율
+        const fmt=!e.absolute?pct:/%/.test(e.unit)?pointText:v=>(v>0?'+':v<0?'−':'')+prettyValue(Math.abs(v))+(e.unit?' '+e.unit:'');
+        const value=e.kind==='fx'?prettyRate(e.value):prettyValue(e.value);
+        const name=rateEl('span','home-change-name',e.name);
+        if(e.lo10!=null&&Math.abs(e.lo10)<1e-9)name.append(rateEl('em','home-change-flag','10년 최저'));
+        const change=rateEl('b',signClass(e.ch[P]),fmt(e.ch[P]));
+        row.append(name,rateEl('span','home-change-value',value+(e.unit&&e.kind!=='fx'?' '+e.unit:'')),change,rateEl('small','home-change-date',homeDate(e)));
+        row.title=`${e.name} · ${homeDate(e)} 기준 · ${e.release?'직전 발표 대비':P===1?'직전 값 대비':P+'일 전 대비'}`;
+        row.addEventListener('click',()=>{selectCategory(e.cat);const it=itemsOf(e.cat).find(i=>i.kind===e.kind&&i.id===e.id);if(it)selectItem(it);});
+        block.append(row);
+      }
+      card.append(block);
+    }
+    if(ordered.length>4)card.append(rateEl('p','home-change-note',`그 밖에 중분류 ${ordered.length-4}개에도 변화가 있습니다.`));
+    if(!ordered.length)card.append(rateEl('p','home-change-note',pending?'불러오는 중…':P===1?'전날 새로 나왔거나 움직인 값이 없습니다.':'이 기간 변화를 계산할 수 있는 지표가 없습니다.'));
+    if(stale.length)card.append(rateEl('p','home-change-stale',`갱신 안 됨 ${stale.length}개 · `+stale.slice(0,3).map(e=>`${e.name} (마지막 ${homeDate(e)})`).join(', ')+(stale.length>3?' 등':'')));
+    grid.append(card);
+  }
+  box.append(rateEl('p','home-change-note',P===1
+    ?'전날: 일별 지표의 최근 값(주말·휴일이면 직전 거래일)을 그 전 값과 비교합니다. 월·분기 지표는 1달 단추에서 봅니다.'
+    :`${P===7?'1주':'1달'}: 환율·농수산물 가격과 대표 일별 지표 ${repKeys.length}개를 ${P}일 전 값과 비교합니다. 그 밖의 일별 지표는 자료가 준비되면 넣습니다.${P===30?' 월·분기 지표는 최근 발표값을 직전 발표와 비교합니다.':''} 금리처럼 % 단위 지표의 변화는 %p입니다.`));
+}
+
 async function refresh(){
   state.rmap.cache.clear();state.pmap.idx=null;          // 네모 지도 자료도 새로 받는다
   state.rates.loading=null;state.rates.rank=null;state.rates.amounts=null;state.rates.series.clear();state.inc.loaded=false;state.tmap.map=undefined;state.smap.latest=null;state.smap.sec=undefined;         // 예금·대출 금리 순위·그래프 자료도 새로
@@ -3006,7 +3148,7 @@ function tmCells(tree,shown,o){
   }
   tree.appendChild(tip);
   replacement?.remove();
-  if(list.childElementCount){
+  if(list.childElementCount&&!o.noSmallList){             // 인구 화면은 작은 칸 목록을 두지 않는다 (12-01 사용자)
     summary.textContent=`작은 칸 세부 정보 · ${list.childElementCount}개`;
     tree.after(details);
   }
@@ -3181,7 +3323,8 @@ function ageTrend(container,data,region,groups,index,view,selectedMonth){
     const item=rateEl('span',null,label+' '+pct(row[1])+' ('+ageMonth(row[0])+')');
     item.style.setProperty('--c',POP_AGE_COLORS[label]);legend.append(item);
   }
-  container.append(rateEl('h3','rate-h',title+' 추이 · 연 단위'),chart,legend);
+  container.append(rateEl('h3','rate-h',title+' 추이 · 연 단위'),chart);
+  if(labels.length>1)container.append(legend);              // 선이 하나면 범례를 두지 않는다 (12-01 사용자)
 }
 
 const AGE_TONES=[['rc-up2','+10% 이상'],['rc-up1','+3~10%'],['rc-flat','-3~+3%'],['rc-dn1','-3~-10%'],['rc-dn2','-10% 이하'],['rc-na','비교 자료 없음']];
@@ -3207,7 +3350,7 @@ function ageTreemap(wrap,national,local,S,group,month,go){
   if(!items.length){tree.textContent='표시할 지역 자료가 없습니다.';return;}
   const parentName=parent?.name||'전국';
   tmCells(tree,tmLimit(items,120),{
-    stOf:t=>t,tone:t=>ageTone(t?.rel),isOn:t=>atLocal&&t.key===S.district,unit:'명',
+    stOf:t=>t,tone:t=>ageTone(t?.rel),isOn:t=>atLocal&&t.key===S.district,unit:'명',noSmallList:true,
     layouts:t=>{
       const nm={cls:'nm',text:t.label},big={cls:'big',text:popText(t.n)},sh={cls:'ch',text:'비중 '+t.share.toFixed(1)+'%'};
       return [[nm,big,sh],[nm,big],[{cls:'mix',text:`${t.label} ${popText(t.n,'')}`}],[{cls:'mix',text:`${tmShort(t.label)} ${popText(t.n,'')}`}],[nm]];
@@ -3300,12 +3443,11 @@ async function renderPopAge(focus){
   const prior=reference?(reference.groups[selected].m+reference.groups[selected].f)/reference.total*100:null;
   const delta=prior==null?null:Number((share-prior).toFixed(1));
   const summary=rateEl('p','pop-age-summary',group.label+' · 남 '+pairs.m.toLocaleString('ko-KR')+'명 · 여 '+pairs.f.toLocaleString('ko-KR')+'명 · 인구의 '+share.toFixed(1)+'%'+(delta==null?'':' · 비교 시점 대비 '+(delta>=0?'+':'')+delta.toFixed(1)+'%p'));
-  summary.id='pop-age-selected';summary.tabIndex=-1;summary.setAttribute('aria-live','polite');detail.append(summary);
-  const modes=rateBtns(POP_AGE_VIEWS,S.view,key=>{S.view=key;renderPopAge('view:'+key);});
-  [...modes.querySelectorAll('button')].forEach((node,i)=>{node.dataset.ageView=POP_AGE_VIEWS[i][0];});
-  detail.append(modes);
+  summary.id='pop-age-selected';summary.tabIndex=-1;summary.setAttribute('aria-live','polite');
+  // 보기 단추(선택 연령대·남녀·3구간)는 없앴다 (12-01 사용자): 선택 연령대 추이만, 수치는 그래프 밑 각주로
   const chart=rateEl('div','pop-age-trend');detail.append(chart);
-  ageTrend(chart,regionData,region,groups,selected,S.view,latestMonth);
+  ageTrend(chart,regionData,region,groups,selected,'band',latestMonth);
+  chart.append(summary);
   const map=rateEl('section','pop-age-map');detail.append(map);
   ageTreemap(map,national,local,S,group,latestMonth,goRegion);
   const notes=rateEl('details','pop-age-notes');notes.append(rateEl('summary',null,'자료와 계산 기준'),rateEl('p','rmap-note',(regionData.source?regionData.source+' · ':'')+'피라미드의 막대는 각 연령·성별 인구를 해당 지역 전체 인구로 나눈 비율입니다. '+(regionData.note||'')));box.append(notes);
@@ -3613,7 +3755,7 @@ async function renderPmap(){
   tree.replaceChildren();
   tmCells(tree,tmLimit(items,leaf?120:300),{
     stOf:t=>pmapStat(t.row),tone:st=>pmapTone(st?.yoy),isOn:t=>leaf&&t.key===path[2],
-    unit:'명',
+    unit:'명',noSmallList:true,
     layouts:(t,st)=>{                                 // 지역명 · 인구 · 전년 대비 · 세대수 (정보가 많은 것부터)
       const nm={cls:'nm',text:t.label},pp=popText(st?.p),pct=pctText(st?.yoy,2),hh=`세대 ${popText(st?.h,'')}`;
       const big={cls:'big',text:pp},chg={cls:'ch',text:'전년 대비 '+pct,el:['전년 대비 ',rmapArrow(st?.yoy,2)]};
