@@ -7,7 +7,7 @@
   <meta name="description" content="환율과 시장 지표를 살펴보는 개인용 참고 대시보드" />
   <link rel="icon" href="./assets/icon.svg" type="image/svg+xml" />
   <link rel="manifest" href="./manifest.webmanifest" />
-  <link rel="stylesheet" href="./styles.css?v=trade-investment-261201-03a" />
+  <link rel="stylesheet" href="./styles.css?v=compact-trade-261201-04" />
   <title>경제 통계 관측소</title>
 </head>
 <body>
@@ -227,15 +227,8 @@
         </div>
       </section>
 
-      <footer>
-        <h2 class="foot-title">이용 안내</h2>
-        <ul class="foot-list">
-          <li>참고용 자료입니다. 투자·거래 판단의 근거로 쓰지 마십시오. 거래·주문 기능은 없습니다.</li>
-          <li>빈 값은 임의로 채우지 않습니다. 지표마다 발표 주기(일·월·분기)가 다르고, 최근 값은 나중에 고쳐질 수 있습니다.</li>
-          <li>환율은 유럽중앙은행 기준환율(Source: ECB statistics)입니다. 유로/원 외의 통화는 ECB 기준 환율로 계산한 값이라 은행 고시 환율과 다를 수 있습니다.</li>
-          <li>원자료 공개 범위: 부동산은 거래마다 ㎡당 가격·전용면적·계약월만 그래프의 점으로 보이고, 거래 금액·층·계약일은 올리지 않습니다. 금리에서 신협·새마을금고는 기관별 금리 대신 평균·중앙값·최고값만 보입니다. 은행·저축은행은 금감원 공시 금리로 금융회사별 순위와 가입 금액별 상품을 보이고, 상품별 원자료 파일은 올리지 않습니다.</li>
-        </ul>
-        <h2 class="foot-title">자료 출처</h2>
+      <details class="panel data-sources" id="data-sources">
+        <summary>자료 출처</summary>
         <div class="foot-table-wrap">
           <table class="foot-table">
             <thead><tr><th>분야</th><th>내용</th><th>출처</th><th>갱신(한국 시각)</th></tr></thead>
@@ -249,18 +242,29 @@
             <tr><td>한국 경제</td><td>금리·물가·성장·수출입·채권 등</td><td><a href="https://ecos.bok.or.kr/" target="_blank" rel="noopener noreferrer">한국은행 경제통계시스템(ECOS)</a></td><td>매일 18:20</td></tr>
             <tr><td>한국 경제</td><td>최저임금</td><td><a href="https://www.minimumwage.go.kr/" target="_blank" rel="noopener noreferrer">최저임금위원회</a> 결정 현황</td><td>해마다</td></tr>
             <tr><td>한국 경제</td><td>주민등록 인구</td><td><a href="https://www.data.go.kr/" target="_blank" rel="noopener noreferrer">행정안전부 주민등록 인구 (공공데이터포털)</a></td><td>매일 18:50</td></tr>
-            <tr><td>한국 무역</td><td>첨단산업 품목별 수출입</td><td><a href="https://www.data.go.kr/" target="_blank" rel="noopener noreferrer">관세청 품목별 국가별 수출입실적 (공공데이터포털)</a></td><td>월별 자료, 수시 확인</td></tr>
+            <tr><td>수출입</td><td>상대국·품목별 수출입</td><td><a href="https://www.data.go.kr/" target="_blank" rel="noopener noreferrer">관세청 품목별 국가별 수출입실적 (공공데이터포털)</a></td><td>월별 자료, 수시 확인</td></tr>
             <tr><td>금융 시장</td><td>국내 주가지수(코스피·코스닥·KRX 등)·국고채·채권지수, 주식 전 종목 시세, ETF 시세</td><td><a href="https://www.data.go.kr/" target="_blank" rel="noopener noreferrer">금융위원회 지수·증권상품·주식시세 (공공데이터포털)</a></td><td>평일 18:30 이후 (전 거래일 장 마감)</td></tr>
             <tr><td>국제 경제</td><td>원유(WTI·브렌트)·천연가스 현물가, 달러지수(연준 광의), 미국 국채 금리</td><td><a href="https://fred.stlouisfed.org/" target="_blank" rel="noopener noreferrer">FRED</a> (미 에너지정보청·연준·재무부 자료)</td><td>매일 07:40</td></tr>
             <tr><td>부동산</td><td>아파트·연립다세대·오피스텔·단독다가구 매매·전월세, 토지 매매</td><td><a href="https://rt.molit.go.kr/" target="_blank" rel="noopener noreferrer">국토교통부 실거래가</a> (공공데이터포털)</td><td>10분마다 (신고 뒤 반영)</td></tr>
+            <tr><td>FDI</td><td>대한국·대세계 직접투자 신고금액</td><td><a href="https://ecos.bok.or.kr/" target="_blank" rel="noopener noreferrer">한국은행 ECOS</a></td><td>분기·월 자료</td></tr>
             </tbody>
           </table>
         </div>
+      </details>
+
+      <footer>
+        <h2 class="foot-title">이용 안내</h2>
+        <ul class="foot-list">
+          <li>참고용 자료입니다. 투자·거래 판단의 근거로 쓰지 마십시오. 거래·주문 기능은 없습니다.</li>
+          <li>빈 값은 임의로 채우지 않습니다. 지표마다 발표 주기(일·월·분기)가 다르고, 최근 값은 나중에 고쳐질 수 있습니다.</li>
+          <li>환율은 유럽중앙은행 기준환율(Source: ECB statistics)입니다. 유로/원 외의 통화는 ECB 기준 환율로 계산한 값이라 은행 고시 환율과 다를 수 있습니다.</li>
+          <li>원자료 공개 범위: 부동산은 거래마다 ㎡당 가격·전용면적·계약월만 그래프의 점으로 보이고, 거래 금액·층·계약일은 올리지 않습니다. 금리에서 신협·새마을금고는 기관별 금리 대신 평균·중앙값·최고값만 보입니다. 은행·저축은행은 금감원 공시 금리로 금융회사별 순위와 가입 금액별 상품을 보이고, 상품별 원자료 파일은 올리지 않습니다.</li>
+        </ul>
         <p class="foot-meta">재배포가 허용되지 않은 자료(민간 시세·거래소 자료 등)는 수집만 하고 이 웹앱에는 싣지 않습니다. 쓰는 자료는 공공데이터포털·한국은행·FRED 등 재사용이 허용된 출처입니다.</p>
         <p class="foot-meta">수집 프로그램: Market_Runner (개인 서버에서 자동 수집) · <span id="footer-updated">최종 수집: —</span></p>
       </footer>
     </main>
   </div>
-  <script src="./app.js?v=trade-investment-261201-03a" defer></script>
+  <script src="./app.js?v=compact-trade-261201-04" defer></script>
 </body>
 </html>
