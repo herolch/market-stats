@@ -857,3 +857,34 @@ footer .foot-title{font-size:12px;color:#5d6b7d;margin:14px 0 4px;font-weight:70
  .trade-paired-figure .trade-dashboard-products{grid-template-columns:minmax(0,1fr)}
  .trade-paired-figure .trade-product-map{height:275px}
 }
+
+.trade-dashboard-head{flex-wrap:wrap;gap:12px;justify-content:space-between}
+.trade-pair-labels{gap:14px}
+.trade-pair-labels b{font-size:15px}
+.trade-more-countries{margin:8px 0;border:1px solid var(--line,#cbd5e1);border-radius:9px;padding:10px}
+.trade-more-countries summary{cursor:pointer;font-size:13px}
+.trade-more-controls{display:flex;gap:8px;margin:12px 0}
+.trade-more-controls [aria-pressed=true]{background:#101827;color:white}
+.trade-more-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+.trade-more-country{display:grid;gap:3px;text-align:left;background:white;border:1px solid #cad6e5;border-radius:7px;padding:7px;color:inherit;font:inherit}
+.trade-more-country span{font-size:11px}
+.trade-more-country[aria-pressed=true]{background:#edf5ff;border-color:#175ac4}
+.fdi-bilateral{height:170px;position:relative;display:flex;align-items:center;justify-content:space-between}
+.fdi-bilateral svg{position:absolute;inset:0;width:100%;height:100%;fill:none}
+.fdi-flow-node{z-index:1;display:grid;gap:6px;padding:12px;border:1px solid #b9cce2;background:#f3f8ff;border-radius:10px;width:28%;text-align:center}
+.fdi-flow-node strong{font-size:22px}
+.fdi-flow-node small{font-size:12px}
+.fdi-flow-korea{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:#101827;color:white;padding:12px;border-radius:50%}
+.fdi-metrics{min-width:0}
+.fdi-metrics .flow-select{margin-bottom:6px}
+.fdi-value{width:100%;min-height:130px;cursor:pointer}
+.fdi-trend{width:100%;min-width:0;margin-top:8px}
+.fdi-trend svg{max-width:100%}
+@media(max-width:640px){
+ .trade-more-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .trade-pair-labels b{font-size:12px}
+ .trade-dashboard-head .flow-select{max-width:100%}
+ .fdi-flow-node{width:35%;padding:7px;gap:4px}
+ .fdi-flow-node strong{font-size:16px}.fdi-flow-node b{font-size:12px}
+ .fdi-flow-korea{font-size:12px;padding:8px}
+}
