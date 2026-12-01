@@ -1694,7 +1694,7 @@ function renderInc(){
 }
 function incSvg(series,split,freq,w,colors,options){
   const CC=colors||INC_COLORS;
-  const W=Math.round(Math.max(320,Math.min(760,w))),H=W<500?220:260,L=52,R=12,T=12,B=26;
+  const W=Math.round(Math.max(320,Math.min(760,w))),H=options?.height||(W<500?220:260),L=52,R=12,T=12,B=26;
   const NS='http://www.w3.org/2000/svg';const svg=document.createElementNS(NS,'svg');svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.setAttribute('class','rate-svg');
   const all=split.flatMap(l=>(series?.[l]||[]).map(r=>r[1])).filter(v=>v!=null);
   const ds=options?.dates||[...new Set(split.flatMap(l=>(series?.[l]||[]).map(r=>r[0])))].sort();
@@ -1711,7 +1711,7 @@ function incSvg(series,split,freq,w,colors,options){
     if(i%step&&i!==ds.length-1)return;
     const x=X(d);
     if(i!==ds.length-1&&(x-lastTick<gap||X(ds.at(-1))-x<gap))return;
-    const t=mk('text',{x,y:H-8,'text-anchor':'middle',class:'rate-ax'});
+    const t=mk('text',{x:x>W-R-20?W-2:x,y:H-8,'text-anchor':x>W-R-20?'end':'middle',class:'rate-ax'});
     t.textContent=options?.formatDate?options.formatDate(d):incPeriod(d,freq);
     lastTick=x;
   });
@@ -3432,16 +3432,17 @@ async function renderFood(focus){
 
 const PUBLIC_TREND_COLORS={'전체 지원':'#1d4ed8','한국 정부 지원':'#b45309','인구':'#1d4ed8','세대':'#0f766e'};
 
-function publicTrend(container, title, unit, series, dates, freq){
+function publicTrend(container, title, unit, series, dates, freq, opts={}){
   const labels=Object.keys(series);
   if(!labels.some(label=>series[label].some(([,value])=>Number.isFinite(value)))){
     container.replaceChildren(rateEl('p','rmap-note','표시할 추이 자료가 없습니다.'));
     return;
   }
   const formatAxis=value=>new Intl.NumberFormat('ko-KR',{notation:'compact',maximumFractionDigits:1}).format(value);
-  const chart=incSvg(series,labels,freq,container.clientWidth||640,PUBLIC_TREND_COLORS,{dates,formatAxis,formatDate:freq==='M'?date=>date.slice(0,4)+'.'+date.slice(4):null});
+  const chart=incSvg(series,labels,freq,container.clientWidth||640,PUBLIC_TREND_COLORS,{dates,formatAxis,height:opts.height,formatDate:freq==='M'?date=>date.slice(0,4)+'.'+date.slice(4):null});
   chart.setAttribute('role','img');
   chart.setAttribute('aria-label',title+' ('+unit+')');
+  if(opts.legend===false){container.replaceChildren(chart);return;}
   const legend=rateEl('div','inc-legend');
   for(const label of labels){
     const item=rateEl('span',null,label);
@@ -3466,7 +3467,7 @@ async function renderPopulationTrends(path, row, index, isCurrent){
   const summary=id('pmap-summary'), population=id('pmap-pop-chart'), households=id('pmap-hh-chart');
   const region=row?.[0]||'선택 지역';
   id('pmap-trend-title').textContent=region+' · 월별 추이';
-  const figures=row?['인구 '+popText(row[1]),'세대 '+popText(row[2],'세대')].join(' · '):'기준월 수치 없음';
+  const figures=row?['인구 '+popText(row[1]),'세대 '+popText(row[2],'개')].join(' · '):'기준월 수치 없음';
   summary.textContent=ymText(index.month)+' 기준 · '+figures;
   id('pmap-trend-source').textContent='';
   if(path.length===3){
@@ -3498,9 +3499,10 @@ async function renderPopulationTrends(path, row, index, isCurrent){
   }
   if(!isCurrent())return;
   const dates=[...new Set([...pop,...hh].map(([date])=>date))].sort();
-  publicTrend(population,region+' 인구','명',{'인구':pop},dates,'M');
+  const trendOpts={height:160,legend:false};
+  publicTrend(population,region+' 인구','명',{'인구':pop},dates,'M',trendOpts);
   if(path.length===1)households.textContent='시도 월별 세대 추이 자료가 준비되면 표시합니다.';
-  else publicTrend(households,region+' 세대','세대',{'세대':hh},dates,'M');
+  else publicTrend(households,region+' 세대','개',{'세대':hh},dates,'M',trendOpts);
   id('pmap-trend-source').textContent=source?'월별 추이 출처 · '+source:'';
 }
 
@@ -3570,7 +3572,7 @@ async function renderPmap(){
         [{cls:'mix',text:`${t.label} ${pp}`}],[{cls:'mix',text:`${tmShort(t.label)} ${pp}`}],   // 아주 좁은 칸도 숫자 한 줄은
         [nm,{cls:'ch',text:pct,el:[rmapArrow(st?.yoy,2)]}],[{cls:'big',text:popText(st?.p,'')}],[nm]];
     },
-    tipLines:(t,st)=>[t.label,`인구 ${popText(st?.p)} (${ymText(idx.month)})`,`전년 같은 달 대비 ${pctText(st?.yoy,2)}`,`전달 대비 ${pctText(st?.mom,2)}`,`세대 ${popText(st?.h,'세대')}`],
+    tipLines:(t,st)=>[t.label,`인구 ${popText(st?.p)} (${ymText(idx.month)})`,`전년 같은 달 대비 ${pctText(st?.yoy,2)}`,`전달 대비 ${pctText(st?.mom,2)}`,`세대 ${popText(st?.h,'개')}`],
     hint:leaf?'읍면동이 마지막 단계입니다':undefined,
     go:t=>{P.path=leaf?[path[0],path[1],t.key]:[...path,t.key];renderPmap()}});
   if(!items.length)tree.textContent='자료가 없습니다.';
