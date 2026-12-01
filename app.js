@@ -1948,23 +1948,25 @@ function tradePairRibbon(host,rows,country,onSelect,totals){
   const center=rateEl('div','trade-pair-korea','한국');
   const peak=Math.max(1,...rows.flatMap(row=>row.amounts.filter(tradePositive)));
   for(const [i,row] of rows.entries()){
-    const column=i%2, lane=Math.floor(i/2), lanes=Math.ceil(rows.length/2);
-    const y=8+lane*(76/Math.max(1,lanes-1))+column*7;
+    const column=i%2, lane=Math.floor(i/2), lanes=Math.ceil(rows.filter(row=>!row.more).length/2);
+    const y=row.more?94:7+lane*(64/Math.max(1,lanes-1))+column*7;
     for(const [side,peers] of [[1,left],[0,right]]){
       const inbound=side===1,amount=row.amounts[side];
-      const x=inbound?(column===0?1:23):(column===0?60:82);
-      const button=rateEl('button','trade-pair-country');
+      const x=row.more?(inbound?1:60):(inbound?(column===0?1:23):(column===0?60:82));
+      const button=rateEl('button','trade-pair-country'+(row.more?' trade-pair-rest':''));
       button.type='button';button.dataset.country=row.key;button.dataset.side=side;
       button.style.left=x+'%';button.style.top=y+'%';
       button.setAttribute('aria-pressed',String(row.key===country));
       const value=Number.isFinite(amount)?tradeAmount(amount):'—';
-      button.title=row.rank+'위 '+row.name+' · '+(inbound?'수입 ':'수출 ')+value;
+      const title=row.more?row.name:row.rank+'위 '+row.name;
+      if(row.more){button.setAttribute('aria-expanded','false');button.setAttribute('aria-controls','trade-rest-list')}
+      button.title=title+' · '+(inbound?'수입 ':'수출 ')+value;
       button.setAttribute('aria-label',button.title);
-      button.append(rateEl('b',null,row.rank+'위 '+row.name),rateEl('small',null,value));
+      button.append(rateEl('b',null,title),rateEl('small',null,value+(row.more?' · 펼치기':'')));
       button.addEventListener('click',()=>onSelect(row.key,'.trade-pair-country[data-side="'+side+'"][aria-pressed="true"]'));
       peers.appendChild(button);
       if(!tradePositive(amount))continue;
-      const edge=inbound?x+17:x;
+      const edge=inbound?x+(row.more?39:17):x;
       const link=document.createElementNS(ns,'path');
       link.setAttribute('d',inbound?'M '+edge+' '+y+' C '+(edge+6)+' '+y+',43 50,50 50':'M 50 50 C 57 50,'+(edge-6)+' '+y+','+edge+' '+y);
       link.setAttribute('class',inbound?'trade-in-line':'trade-out-line');
@@ -1973,7 +1975,9 @@ function tradePairRibbon(host,rows,country,onSelect,totals){
     }
   }
   const labels=rateEl('div','trade-pair-labels');
-  labels.append(rateEl('b',null,'수입 → '+tradeAmount(totals[1])),rateEl('b',null,tradeAmount(totals[0])+' → 수출'));
+  for(const [label,value] of [['수입 총액 →',totals[1]],['→ 수출 총액',totals[0]]]){
+    const total=rateEl('div','trade-direction-total');total.append(rateEl('b',null,label),rateEl('strong',null,tradeAmount(value)));labels.appendChild(total);
+  }
   pair.append(svg,left,center,right);host.append(labels,pair);
 }
 function tradeProductItems(period,prior,country,side,map){
@@ -1995,10 +1999,10 @@ function showTradeSplit(host,map,config){
   const country=T.country[cat]=rows.some(row=>row.key===T.country[cat])?T.country[cat]:rows[0]?.key;
   const nameOf=key=>map.names?.[key]||key;
   const head=flowSelect('기간',usable.slice().reverse().map(key=>[key,map.periods[key].label+(map.periods[key].complete===false?' · 일부 미집계':'')]),T.per,value=>{
-    T.per=value;showTradeSplit(host,map,config);host.querySelector('.trade-dashboard-head select')?.focus({preventScroll:true});
+    T.per=value;showTradeSplit(host,map,config);host.querySelector('.trade-dashboard-head .flow-select:last-child select')?.focus({preventScroll:true});
   });
   const {panel,left,right,detail}=tradeFigure(config,head);
-  panel.classList.add('trade-paired-figure');
+  panel.classList.add('trade-paired-figure','trade-goods-figure');
   if(!rows.length){left.appendChild(rateEl('p','flow-caption','선택한 기간의 공개 자료가 없습니다.'));host.replaceChildren(panel);return}
   function chooseCountry(key,focus){
     T.country[cat]=key;
@@ -2008,12 +2012,26 @@ function showTradeSplit(host,map,config){
   const countryPicker=flowSelect('상대국',rows.map(({key,rank})=>[key,rank+'위 '+nameOf(key)]),country,key=>chooseCountry(key,'.trade-dashboard-head select'));
   panel.querySelector('.trade-dashboard-head').prepend(countryPicker);
   const visible=rows.slice(0,10);
-  if(!visible.some(row=>row.key===country))visible.push(rows.find(row=>row.key===country));
-  tradePairRibbon(left,visible.map(row=>({...row,name:nameOf(row.key),amounts:period.data[row.key]?.slice(0,2)||[]})),country,chooseCountry,Object.values(period.data).reduce((sum,pair)=>sum.map((v,side)=>v+(Number.isFinite(pair[side])?pair[side]:0)),[0,0]));
-  left.appendChild(rateEl('p','flow-caption',ranking.label+' 교역액 순 · 선 굵기 수출·수입액'));
-  const remainder=rateEl('details','trade-more-countries');
   const remaining=rows.slice(10);
   const restAmounts=remaining.reduce((sum,row)=>sum.map((v,side)=>v+(period.data[row.key]?.[side]||0)),[0,0]);
+  const ribbonRows=visible.map(row=>({...row,name:nameOf(row.key),amounts:period.data[row.key]?.slice(0,2)||[]}));
+  if(remaining.length)ribbonRows.push({key:'__rest',more:true,name:'나머지 '+remaining.length+'개국',amounts:restAmounts});
+  const selectFlow=(key,focus)=>{
+    if(key!=='__rest'){chooseCountry(key,focus);return}
+    remainder.hidden=false;remainder.open=!remainder.open;
+    syncRemainder();
+  };
+  tradePairRibbon(left,ribbonRows,country,selectFlow,Object.values(period.data).reduce((sum,pair)=>sum.map((v,side)=>v+(Number.isFinite(pair[side])?pair[side]:0)),[0,0]));
+  left.appendChild(rateEl('p','flow-caption',ranking.label+' 교역액 순 · 선 굵기 수출·수입액'));
+  const selectorBar=panel.querySelector('.trade-dashboard-head');
+  left.appendChild(selectorBar);
+  const remainder=rateEl('details','trade-more-countries');
+  remainder.id='trade-rest-list';remainder.hidden=true;
+  function syncRemainder(){
+    remainder.hidden=!remainder.open;
+    left.querySelectorAll('.trade-pair-rest').forEach(button=>button.setAttribute('aria-expanded',String(remainder.open)));
+  }
+  remainder.addEventListener('toggle',syncRemainder);
   remainder.appendChild(rateEl('summary',null,'나머지 '+remaining.length+'개국 · 수출 '+tradeAmount(restAmounts[0])+' · 수입 '+tradeAmount(restAmounts[1])));
   const controls=rateEl('div','trade-more-controls'),list=rateEl('div','trade-more-grid');
   function showMore(limit){
@@ -2034,7 +2052,7 @@ function showTradeSplit(host,map,config){
   remainder.append(controls,list);showMore(20);left.appendChild(remainder);
 
   right.appendChild(rateEl('h4',null,nameOf(country)+' · 품목별 수출입'));
-  const maps=[0,1].map(side=>{
+  const maps=[1,0].map(side=>{
     const direction=side===1?'수입':'수출';
     const section=rateEl('section','trade-paired-map-section');
     section.appendChild(rateEl('h5',null,direction+' 품목'));
