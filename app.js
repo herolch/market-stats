@@ -1368,7 +1368,7 @@ function rateProductDetails(row,loan){
     :'비대면 가입 가능 여부는 공시 확인'),rateDisclosureLink());
   return detail;
 }
-state.rates.depositExplorer={mode:'hist',bin:null,key:null,lastKey:null,more:false};
+state.rates.depositExplorer={bin:null,key:null,lastKey:null,more:false};
 
 function rateProductChart(box,rows,loan,afterChart,selection){
   if(!rows.length){
@@ -1447,67 +1447,8 @@ const rateDepositKey=row=>JSON.stringify([row.sector,row.company,row.product,row
 const rateDepositBin=row=>Math.floor(row.value*4)/4;
 const rateDepositBinLabel=bin=>bin.toFixed(2)+'% 이상 · '+(bin+.25).toFixed(2)+'% 미만';
 
-function rateDepositScatter(host,rows,selected,onSelect){
-  if(!rows.length){
-    host.append(rateEl('p','rate-empty','이 범위에서 최고금리가 확인된 상품이 없습니다.'));
-    return;
-  }
-  const values=rows.flatMap(row=>[row.value,row.preferred]);
-  const lo=Math.floor(Math.min(...values)*2)/2-.08,hi=Math.max(lo+.68,Math.ceil(Math.max(...values)*2)/2+.08);
-  const width=Math.max(260,Math.min(host.clientWidth||520,560)),height=222;
-  const left=44,right=20,top=21,bottom=43;
-  const x=value=>left+(value-lo)/(hi-lo)*(width-left-right);
-  const y=value=>height-bottom-(value-lo)/(hi-lo)*(height-top-bottom);
-  const NS='http://www.w3.org/2000/svg';
-  const svg=document.createElementNS(NS,'svg');
-  svg.setAttribute('viewBox',[0,0,width,height].join(' '));
-  svg.setAttribute('class','rates-deposit-scatter');
-  svg.setAttribute('role','group');svg.setAttribute('aria-label','기본금리와 최고금리 산포도');
-  const mark=(tag,props,label)=>{
-    const el=document.createElementNS(NS,tag);
-    for(const [key,value] of Object.entries(props))el.setAttribute(key,value);
-    if(label!=null)el.textContent=label;
-    svg.append(el);
-    return el;
-  };
-  const tickStep=hi-lo>1.65?1:.5;
-  for(let n=Math.ceil(lo/tickStep);n*tickStep<=hi;n++){
-    const rate=n*tickStep;
-    mark('line',{x1:left,x2:width-right,y1:y(rate),y2:y(rate),class:'rate-grid'});
-    mark('text',{x:left-5,y:y(rate)+4,'text-anchor':'end',class:'rate-ax'},rate.toFixed(1));
-    mark('text',{x:x(rate),y:height-bottom+16,'text-anchor':'middle',class:'rate-ax'},rate.toFixed(1));
-  }
-  mark('line',{x1:x(lo),x2:x(hi),y1:y(lo),y2:y(hi),class:'rates-deposit-equality'});
-  mark('text',{x:left,y:12,class:'rate-ax'},'최고금리 (%)');
-  mark('text',{x:width-4,y:height-5,'text-anchor':'end',class:'rate-ax'},'기본금리 (%)');
-  const groups=new Map();
-  for(const row of rows){
-    const key=row.value+'|'+row.preferred;
-    if(!groups.has(key))groups.set(key,[]);
-    groups.get(key).push(row);
-  }
-  for(const group of groups.values()){
-    const row=group[0],current=group.findIndex(item=>rateDepositKey(item)===selected);
-    const dot=mark('circle',{cx:x(row.value),cy:y(row.preferred),r:current>=0?7:5,class:'rates-deposit-point'+(current>=0?' selected':''),
-      'data-overlap':group.length,'aria-hidden':'true'});
-    const title=document.createElementNS(NS,'title');
-    title.textContent=group.length+'개 · 기본 '+rateFmt(row.value)+' · 최고 '+rateFmt(row.preferred);
-    dot.append(title);
-    dot.addEventListener('click',()=>onSelect(group[(current+1)%group.length]));
-  }
-  host.append(svg);
-  host.append(rateEl('p','rates-caption','점선은 기본금리와 최고금리가 같은 위치입니다. 같은 위치에 여러 상품이 있으면 점을 다시 눌러 전환할 수 있습니다.'));
-  const selector=rateEl('label','rates-deposit-selector','산포도 상품 ');
-  const select=rateEl('select','rates-select');
-  select.setAttribute('aria-label','산포도 상품');
-  select.append(new Option('상품 선택',''));
-  rows.forEach(row=>select.append(new Option(row.company+' · '+row.product,rateDepositKey(row))));
-  select.value=rows.some(row=>rateDepositKey(row)===selected)?selected:'';
-  select.addEventListener('change',()=>onSelect(rows.find(row=>rateDepositKey(row)===select.value)||null));
-  selector.append(select);host.append(selector);
-}
-
 function rateDepositExplorer(box,rows,afterChart,amount){
+  box.classList.add('rates-deposit-stage');
   const E=state.rates.depositExplorer;
   const groups=new Map();
   for(const row of rows){
@@ -1516,31 +1457,25 @@ function rateDepositExplorer(box,rows,afterChart,amount){
     groups.get(bin).push(row);
   }
   if(E.bin!==null&&!groups.has(E.bin))E.bin=null;
-  const controls=rateControl('그래프',[['hist','금리 분포'],['scatter','산포도']],E.mode,key=>{
-    E.mode=key;render('mode');
-  });
   const plot=rateEl('div','rates-deposit-plot');
   const list=rateEl('div','rates-deposit-rank');
   const status=rateEl('p','rates-deposit-current');
   status.setAttribute('aria-live','polite');
-  box.append(controls,status,plot,list);
+  const grid=rateEl('div','rates-deposit-grid');
+  const distribution=rateEl('section','rates-deposit-distribution');
+  distribution.append(rateEl('h4',null,'금리 분포'),plot);
+  const ranking=rateEl('section','rates-deposit-ranking');
+  ranking.append(rateEl('h4',null,'상품 순위'),list);
+  grid.append(distribution,ranking);box.append(status,grid);
   const selectedRows=()=>E.bin===null?rows:groups.get(E.bin);
   function render(focus){
-    for(const [index,button] of [...controls.querySelectorAll('button')].entries()){
-      const active=E.mode===(index===0?'hist':'scatter');
-      button.classList.toggle('on',active);button.setAttribute('aria-pressed',String(active));
-    }
     const visible=selectedRows();
     if(!visible.some(row=>rateDepositKey(row)===E.key))E.key=null;
     const chosen=visible.find(row=>rateDepositKey(row)===E.key);
     plot.replaceChildren();list.replaceChildren();
     status.textContent=(E.bin===null?'표시 대상 전체':rateDepositBinLabel(E.bin))+' · '+visible.length+(amount?'개 상품':'개 금융회사 대표상품')+
       (chosen?' · 선택 '+chosen.company+' · 기본 '+rateFmt(chosen.value):'');
-    if(E.mode==='scatter'){
-      const paired=visible.filter(row=>Number.isFinite(row.preferred)&&row.preferred>=row.value);
-      plot.append(rateEl('p','rates-caption','최고금리 확인 '+paired.length+' / '+visible.length+'개'));
-      rateDepositScatter(plot,paired,E.key,row=>choose(row,'scatter'));
-    }else if(rows.length){
+    if(rows.length){
       const bins=[...groups.entries()].sort(([a],[b])=>a-b);
       const max=Math.max(...bins.map(([,group])=>group.length));
       plot.setAttribute('aria-label','0.25%p 간격의 기본금리 분포');
@@ -1563,11 +1498,7 @@ function rateDepositExplorer(box,rows,afterChart,amount){
     rateProductChart(list,visible,false,afterChart,{
       key:E.key,more:E.more,onMore:value=>{E.more=value;},onSelect:row=>choose(row,'rank'),
     });
-    if(focus==='mode'){
-      [...controls.querySelectorAll('button')].find(b=>b.classList.contains('on'))?.focus({preventScroll:true});
-    }else if(focus==='scatter'){
-      plot.querySelector('select')?.focus({preventScroll:true});
-    }else if(focus==='rank'){
+    if(focus==='rank'){
       [...list.querySelectorAll('[data-deposit-key]')].find(b=>b.dataset.depositKey===(E.key??E.lastKey))?.focus({preventScroll:true});
     }else if(focus?.startsWith('bin:')){
       plot.querySelector('[data-deposit-bin="'+focus.slice(4)+'"]')?.focus({preventScroll:true});
@@ -1583,21 +1514,29 @@ function rateDepositExplorer(box,rows,afterChart,amount){
   render();
 }
 
+
 function rateCoopSummary(box){
-  const R=state.rates;
-  const stats=state.deposit?.items;
+  const R=state.rates,stats=state.deposit?.items;
   const groups=[['신협',R.set==='g'?'cug':'cu'],['새마을금고',R.set==='g'?'kfccr':'kfcc']];
-  const rows=groups.map(([name,key])=>[name,stats?.[key+'_'+R.kind+R.term+'_median'],stats?.[key+'_'+R.kind+R.term+'_max']])
-    .filter(([,median,max])=>median?.last||max?.last);
-  if(!rows.length)return;
-  const details=rateEl('details','rates-source');
-  details.append(rateEl('summary',null,'신협·새마을금고 권역 요약'));
-  for(const [name,median,max] of rows){
-    details.append(rateEl('p',null,name+' · 중앙값 '+rateFmt(median?.last?.[1])+' · 최고 '+rateFmt(max?.last?.[1])+
-      ' · '+(median?.last?.[0]||max?.last?.[0]||'')));
+  const section=rateEl('section','rates-coop-summary');
+  section.appendChild(rateEl('h4',null,'신협 · 새마을금고'));
+  const grid=rateEl('div','rates-coop-grid');
+  for(const [name,key] of groups){
+    const median=stats?.[key+'_'+R.kind+R.term+'_median'],max=stats?.[key+'_'+R.kind+R.term+'_max'];
+    const card=rateEl('article','rates-coop-card');
+    card.appendChild(rateEl('h5',null,name));
+    if(!median?.last&&!max?.last){card.appendChild(rateEl('p',null,'이 만기의 공개 요약 자료 없음'))}
+    else{
+      const values=rateEl('div','rates-coop-values');
+      for(const [label,item] of [['중앙값',median],['최고 기본금리',max]]){
+        const value=rateEl('div');value.append(rateEl('span',null,label),rateEl('b',null,rateFmt(item?.last?.[1])));values.appendChild(value);
+      }
+      card.append(values,rateEl('small',null,R.term+'개월 · '+(median?.last?.[0]||max?.last?.[0]||'')));
+    }
+    grid.appendChild(card);
   }
-  details.append(rateEl('p',null,'조합·금고별 대표 기본금리 집계 · 가입 요건과 적용 금리는 해당 기관 공시 확인'));
-  box.appendChild(details);
+  section.append(grid,rateEl('p','rates-caption','조합·금고별 대표 기본금리 요약입니다. 상품별 비교 자료는 아직 연결되지 않았습니다. 가입 요건·적용 금리는 해당 기관 공시를 확인하세요.'));
+  box.appendChild(section);
 }
 function renderRateProducts(box,active){
   const R=state.rates,loan=rateLoan(R.kind);
