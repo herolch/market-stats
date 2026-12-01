@@ -805,3 +805,33 @@ footer .foot-title{font-size:12px;color:#5d6b7d;margin:14px 0 4px;font-weight:70
   .trade-dashboard .trade-single-flow{max-width:290px}
   .trade-dashboard .trade-product-map{height:190px}
 }
+
+
+.trade-paired-figure{max-width:900px}
+.trade-paired-figure .trade-dashboard-head{justify-content:flex-end}
+.trade-paired-figure .trade-dashboard-panes{grid-template-columns:minmax(0,1.16fr) minmax(0,1fr);gap:13px}
+.trade-paired-figure .trade-dashboard-flow .flow-select{margin:0 0 7px}
+.trade-paired-map-section+.trade-paired-map-section{margin-top:8px}
+.trade-paired-map-section h5{font-size:12px;margin:0 0 4px;color:#405570}
+.trade-paired-figure .trade-product-map{height:132px}
+.trade-pair-labels{display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px}
+.trade-pair-labels b:first-child{color:#147b75}
+.trade-pair-labels b:last-child{color:#315faa}
+.trade-pair-ribbon{--trade-peer:min(32%,115px);--trade-row:25px;position:relative;display:grid;grid-template-columns:var(--trade-peer) minmax(0,1fr) var(--trade-peer);align-items:center;min-height:calc(var(--trade-count) * var(--trade-row))}
+.trade-pair-lines{position:absolute;inset-block:0;inset-inline:var(--trade-peer);height:100%;width:calc(100% - var(--trade-peer) - var(--trade-peer));pointer-events:none}
+.trade-pair-lines path{fill:none;vector-effect:non-scaling-stroke;opacity:.56}
+.trade-pair-countries{position:relative;display:grid;grid-auto-rows:var(--trade-row);min-width:0}
+.trade-pair-korea{position:relative;justify-self:center;padding:6px 4px;border:1px solid #b9cde2;border-radius:6px;background:#fff;color:#17243a;font-size:12px;font-weight:700}
+.trade-pair-country{align-self:center;display:flex;align-items:center;justify-content:space-between;gap:3px;min-width:0;padding:2px 4px;border:1px solid #c5d4e2;border-radius:4px;background:#fff;color:#344b66;text-align:left;cursor:pointer;font:inherit}
+.trade-pair-country[aria-pressed="true"]{border-color:#175ac4;background:#eaf3ff}
+.trade-pair-country b,.trade-pair-country small{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;line-height:1.1}
+.trade-pair-country b{font-size:10.5px}.trade-pair-country small{font-size:9px}
+@media(max-width:700px){
+  .trade-paired-figure .trade-dashboard-panes{grid-template-columns:minmax(0,1fr);gap:10px}
+  .trade-pair-ribbon{max-width:450px;margin-inline:auto}
+}
+@media(max-width:420px){
+  .trade-pair-ribbon{--trade-row:24px}
+  .trade-pair-country{align-items:flex-start;flex-direction:column;gap:0;padding:1px 3px}
+  .trade-pair-country b{font-size:10px}.trade-pair-country small{font-size:8.5px}
+}
