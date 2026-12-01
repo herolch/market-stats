@@ -835,3 +835,25 @@ footer .foot-title{font-size:12px;color:#5d6b7d;margin:14px 0 4px;font-weight:70
   .trade-pair-country{align-items:flex-start;flex-direction:column;gap:0;padding:1px 3px}
   .trade-pair-country b{font-size:10px}.trade-pair-country small{font-size:8.5px}
 }
+
+
+.trade-paired-figure{max-width:none}
+.trade-paired-figure .trade-dashboard-panes{display:flex;flex-direction:column;gap:12px}
+.trade-paired-figure .trade-dashboard-products{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px}
+.trade-paired-figure .trade-dashboard-products>h4,.trade-paired-figure .trade-dashboard-products>.flow-caption{grid-column:1/-1}
+.trade-paired-map-section+.trade-paired-map-section{margin-top:0}
+.trade-paired-figure .trade-product-map{height:300px}
+.trade-paired-figure .trade-dashboard-products h4{margin-bottom:0}
+.trade-pair-ribbon{display:block;max-width:none;margin:0;width:100%;height:290px;min-height:0}
+.trade-pair-lines{inset:0;width:100%;height:100%}
+.trade-pair-countries{position:static;display:block}
+.trade-pair-country{position:absolute;width:17%;transform:translateY(-50%);display:grid;gap:1px;min-height:32px;padding:3px 5px}
+.trade-pair-country b{font-size:12px}.trade-pair-country small{font-size:11px}
+.trade-pair-korea{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:2;padding:8px 6px}
+@media(max-width:640px){
+ .trade-pair-ribbon{height:330px;max-width:none}
+ .trade-pair-country{padding:2px;min-height:34px}
+ .trade-pair-country b{font-size:10px}.trade-pair-country small{font-size:9px}
+ .trade-paired-figure .trade-dashboard-products{grid-template-columns:minmax(0,1fr)}
+ .trade-paired-figure .trade-product-map{height:275px}
+}
