@@ -1945,7 +1945,7 @@ function showTradeSplit(host,map,config){
     const value=pair[side];
     if(!tradePositive(value))return [];
     const previous=prior?.data?.[country]?.[2]?.[key]?.[side];
-    return [{key,n:value,label:map.hs2?.[key]||key,change:tradePositive(previous)?(value/previous-1)*100:null}];
+    return [{key,n:value,v:value,label:map.hs2?.[key]||key,change:tradePositive(previous)?(value/previous-1)*100:null}];
   }).sort((a,b)=>b.n-a.n);
   if(!products.some(row=>row.key===T.product[cat]))T.product[cat]=null;
   const mapTree=rateEl('div','rmap-tree trade-product-map');
