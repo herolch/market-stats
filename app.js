@@ -492,6 +492,7 @@ function selectItem(item){
   id('target-hint').textContent='기준선은 이 브라우저에만 저장됩니다. 매매나 알림은 실행하지 않습니다.';
   renderSelected();renderTiles();renderCombo();
   loadItem(item);
+  const tp=document.querySelector('.target-panel');if(tp)tp.open=Boolean(t);   // 관심 가격: 저장된 기준선이 있을 때만 펼침
 }
 
 // ---------------- 화면 ----------------
@@ -2241,6 +2242,7 @@ function obsExtras(spoke){
   return [];
 }
 function obsMeta(kind,id){
+  const ov=OBS_META_OVERRIDE.get(kind+':'+id);if(ov)return ov;           // 한 항목 화면이 넘겨준 종목·ETF·부동산 성격
   if(kind==='opinet'){const p=OIL_PRODS.find(x=>x[0]===id);return p?{name:p[1]+' (전국 평균)',unit:'원/L',absolute:false,freq:'D'}:null}
   if(kind==='fx'){const f=fxLookup[id];return f&&state.fx?.currencies?.[id]?{name:f.name,unit:'원',absolute:false,freq:'D'}:null}
   const m=state[kind]?.items?.[id];
@@ -2751,6 +2753,171 @@ function fiscalOffice(wrap,D,office){
   const key=rateEl('div','obs-key');key.append(rateEl('span','fiscal-key-fin','최종(추경 반영)'),rateEl('span','fiscal-key-basel','본예산(점선)'));
   const gaps=pts.filter(p=>p.fin==null).length;if(gaps)key.append(rateEl('span',null,`이 이름이 없는 해 ${gaps}개(이름 바뀜·신설)`));
   wrap.append(key);
+}
+
+// ===== 한 항목 화면 (D-관측소-261202-3): σ 띠 · 초점+맥락 그래프 · 위치 띠 =====
+// 옛 겹친 그래프(장기·단기)와 상자는 화면에서 숨기고(.combo-v2), 이 묶음이 #item-view 에 그린다.
+state.iv={key:null,from:null,to:null,raf:0};
+const ivBaseCombo=renderCombo;                            // 옛 그리기 뒤에 새 화면을 그린다(옛 캔버스는 숨김)
+renderCombo=function(){ivBaseCombo();try{renderItemView()}catch(e){console.error(e)}};
+const IV_QUICK=[[30,'1개월'],[91,'3개월'],[365,'1년'],[1095,'3년'],[3650,'10년'],[0,'전체']];
+function ivFmt(v){const kind=state.sel.kind;return (['fx','market','etf'].includes(kind)?prettyRate:prettyValue)(v)}
+function ivDate(t,full){const d=new Date(t+9*3600000).toISOString();return full?d.slice(0,10).replace(/-/g,'.'):d.slice(2,7).replace('-','.')}
+function ivSeries(item){                                  // 관측 보고 계산(obsStat)과 같은 자료를 쓰게 넣어 둔다
+  const key=item.kind+':'+item.id,O=state.obs,raw=state.data?.daily;
+  if(!O.series.get(key)&&Array.isArray(raw)&&raw.length){
+    O.series.set(key,raw.filter(r=>Number.isFinite(r?.[1])).map(r=>[String(r[0]).slice(0,10),r[1]]));
+    O.prep.delete(key);for(const [,h] of OBS_H)O.stat.delete(key+'|'+h);
+  }
+  return key;
+}
+function renderItemView(){
+  const host=id('item-view');if(!host)return;
+  const sec=id('combo-section');if(sec)sec.classList.add('combo-v2');
+  const item=currentItem(),rows=allRows('daily');
+  host.replaceChildren();
+  if(!item||!rows.length){host.append(rateEl('p','rmap-note',state.data?'그래프 자료가 없습니다.':'자료를 불러오는 중…'));return}
+  const I=state.iv,key=item.kind+':'+item.id,first=rows[0][0],last=rows.at(-1)[0],monthly=(item.freq||'D')!=='D';
+  if(I.key!==key){I.key=key;I.to=last;I.from=Math.max(first,last-(monthly?3650:1095)*OBS_DAY)}
+  I.from=Math.max(first,Math.min(I.from,last));I.to=Math.min(last,Math.max(I.to,I.from));
+  ivSigma(host,item);
+  const quick=rateEl('div','iv-quick');
+  for(const [d,l] of IV_QUICK){if(monthly&&d&&d<365)continue;if(d&&last-first<d*OBS_DAY*0.6)continue;
+    const span=d?d*OBS_DAY:last-first,on=Math.abs((I.to-I.from)-span)<OBS_DAY*3&&I.to===last;
+    const b=rateEl('button','rate-btn'+(on?' on':''),l);b.type='button';b.addEventListener('click',()=>{I.to=last;I.from=d?Math.max(first,last-d*OBS_DAY):first;renderItemView()});quick.append(b)}
+  host.append(quick);
+  const wrap=rateEl('div','iv-wrap');host.append(wrap);
+  const tip=rateEl('div','iv-tip');tip.hidden=true;wrap.append(tip);
+  ivFocus(wrap,tip,item,rows);ivContext(host,rows);
+  ivPosition(host,item,rows);
+}
+function ivSigma(host,item){
+  const key=ivSeries(item);let meta=obsMeta(item.kind,item.id);
+  if(!meta)meta={name:item.name||item.id,unit:item.unit||'',absolute:false,freq:item.freq||'D'};
+  const strip=rateEl('div','iv-sigma');let any=false;
+  for(const [h,label] of OBS_H){
+    const st=state.obs.series.get(key)?obsStatMeta(key,h,meta):null;
+    const cell=rateEl('div','iv-cell'+(st?'':' none'));
+    cell.append(rateEl('span','iv-cell-h',label));
+    if(st){any=true;const a=Math.abs(st.z);
+      cell.style.background=obsMix('#eef0f3',st.z>=0?'#d03b3b':'#2563c9',Math.min(0.9,a/2.5));
+      if(a>1.6)cell.classList.add('dark');
+      cell.append(rateEl('strong',null,obsFmt(meta,st.chg)),rateEl('span','iv-cell-z',`평소 대비 ${obsZ(st.z)}`));
+      cell.title=`${label} 변화 ${obsFmt(meta,st.chg)} · 지난 10년 같은 길이 변화의 평균 크기 ${obsFmt(meta,st.sd).replace(/^[+−-]/,'')}의 ${Math.abs(st.z).toFixed(1)}배`;
+    }else cell.append(rateEl('span','iv-cell-z','—'));
+    strip.append(cell);
+  }
+  if(any)host.append(strip);
+}
+// obsStat 은 obsMeta 로 성격을 읽는다. 종목·ETF·부동산은 obsMeta 가 없어서 여기서 넘겨준다
+const OBS_META_OVERRIDE=new Map();
+function obsStatMeta(key,h,meta){
+  const [kind,id]=key.split(':');
+  if(!obsMeta(kind,id))OBS_META_OVERRIDE.set(key,meta);
+  return obsStat(key,h);
+}
+function ivFocus(wrap,tip,item,rows){
+  const I=state.iv,W=Math.max(300,Math.min(980,wrap.clientWidth||640)),mob=W<520,H=mob?220:280,l=mob?44:56,r=W-(mob?46:70),t=14,b=H-24;
+  const vis=rows.filter(([x])=>x>=I.from&&x<=I.to);const use=vis.length>=2?vis:rows.slice(-2);
+  const tv=targetValue();
+  const vs=use.map(x=>x[1]);let lo=Math.min(...vs),hi=Math.max(...vs);
+  if(tv&&tv>=lo-(hi-lo)*0.5&&tv<=hi+(hi-lo)*0.5){lo=Math.min(lo,tv);hi=Math.max(hi,tv)}
+  const pad=(hi-lo)*0.08||Math.abs(hi)*0.02||1;lo-=pad;hi+=pad;
+  const t0=use[0][0],t1=use.at(-1)[0],X=x=>l+(t1>t0?(x-t0)/(t1-t0):0.5)*(r-l),Y=v=>t+(hi-v)/(hi-lo)*(b-t);
+  const svg=obsSvg(W,H,`${item.name||item.title} 그래프`);svg.classList.add('iv-focus');
+  for(let k=0;k<=4;k++){const v=lo+(hi-lo)*k/4;obsMk(svg,'line',{x1:l,x2:r,y1:Y(v),y2:Y(v),stroke:'#eef0f3'});obsMk(svg,'text',{x:l-6,y:Y(v)+4,class:'obs-ax','text-anchor':'end'},formatForAxis(v))}
+  const span=t1-t0,years=span>3*365*OBS_DAY,months=span>120*OBS_DAY;
+  const d0=new Date(t0),ticks=[];
+  if(years){const s=Math.max(1,Math.ceil((d0.getUTCFullYear()-new Date(t1).getUTCFullYear())/-(mob?4:8)));for(let y=d0.getUTCFullYear()+1;y<=new Date(t1).getUTCFullYear();y+=s)ticks.push([Date.UTC(y,0,1),String(y)])}
+  else if(months){const n=Math.round(span/(30.4*OBS_DAY)),st=Math.max(1,Math.ceil(n/(mob?4:7)));   // 눈금은 휴대전화 4개·PC 7개 안팎
+    for(let m=new Date(Date.UTC(d0.getUTCFullYear(),d0.getUTCMonth()+1,1));m.getTime()<=t1;m.setUTCMonth(m.getUTCMonth()+st))ticks.push([m.getTime(),ivDate(m.getTime())])}
+  else{const s=Math.max(1,Math.round(span/OBS_DAY/(mob?4:7)));for(let x=t0;x<=t1;x+=s*OBS_DAY)ticks.push([x,ivDate(x,true).slice(5)])}
+  for(const [x,lab] of ticks)if(x>=t0&&x<=t1)obsMk(svg,'text',{x:X(x),y:H-6,class:'obs-ax'},lab);
+  const d=use.map(([x,v],i)=>(i?'L':'M')+X(x).toFixed(1)+','+Y(v).toFixed(1)).join('');
+  obsMk(svg,'path',{d:d+`L${X(t1).toFixed(1)},${b}L${X(t0).toFixed(1)},${b}Z`,fill:'#dbe7f6',opacity:0.55});
+  obsMk(svg,'path',{d,fill:'none',stroke:'#0f2742','stroke-width':1.8,'stroke-linejoin':'round'});
+  if(tv&&Y(tv)>=t&&Y(tv)<=b){obsMk(svg,'line',{x1:l,x2:r,y1:Y(tv),y2:Y(tv),stroke:'#e8590c','stroke-dasharray':'5 4','stroke-width':1.4});
+    obsMk(svg,'text',{x:r+4,y:Y(tv)+4,class:'oil-lab',fill:'#e8590c'},'관심 '+ivFmt(tv))}
+  let mn=use[0],mx=use[0];for(const p of use){if(p[1]<mn[1])mn=p;if(p[1]>mx[1])mx=p}
+  for(const [p,lab,dy] of [[mx,'최고',-8],[mn,'최저',16]]){obsMk(svg,'circle',{cx:X(p[0]),cy:Y(p[1]),r:3.5,fill:'#fff',stroke:'#0f2742','stroke-width':1.5});
+    const x=Math.max(l+40,Math.min(r-40,X(p[0])));obsMk(svg,'text',{x,y:Y(p[1])+dy,class:'oil-lab','text-anchor':'middle'},`${lab} ${ivFmt(p[1])}`)}
+  const e=use.at(-1);obsMk(svg,'circle',{cx:X(e[0]),cy:Y(e[1]),r:4,fill:'#0f2742'});
+  obsMk(svg,'text',{x:r+4,y:Y(e[1])+4,class:'oil-lab'},ivFmt(e[1]));
+  const ch=(e[1]/use[0][1]-1)*100;
+  wrap.append(rateEl('p','iv-range',`${ivDate(t0,true)} ~ ${ivDate(t1,true)} · 구간 처음 ${ivFmt(use[0][1])} → 끝 ${ivFmt(e[1])}`+(Number.isFinite(ch)&&use[0][1]>0?` (${pct(ch)})`:'')));
+  const cross=obsMk(svg,'line',{x1:0,x2:0,y1:t,y2:b,stroke:'#98a2b3','stroke-width':1,visibility:'hidden'});
+  const dot=obsMk(svg,'circle',{cx:0,cy:0,r:4,fill:'#e8590c',visibility:'hidden'});
+  const hit=obsMk(svg,'rect',{x:l,y:t,width:r-l,height:b-t,fill:'transparent',class:'iv-hit'});
+  const move=ev=>{const box=svg.getBoundingClientRect(),sx=(ev.clientX-box.left)/box.width*W;
+    const tt=t0+(Math.max(l,Math.min(r,sx))-l)/(r-l)*(t1-t0);let lo2=0,hi2=use.length-1;
+    while(hi2-lo2>1){const m=(lo2+hi2)>>1;if(use[m][0]<tt)lo2=m;else hi2=m}
+    const p=Math.abs(use[lo2][0]-tt)<Math.abs(use[hi2][0]-tt)?use[lo2]:use[hi2];
+    cross.setAttribute('x1',X(p[0]));cross.setAttribute('x2',X(p[0]));cross.setAttribute('visibility','visible');
+    dot.setAttribute('cx',X(p[0]));dot.setAttribute('cy',Y(p[1]));dot.setAttribute('visibility','visible');
+    const c=use[0][1]>0?(p[1]/use[0][1]-1)*100:null;
+    tip.textContent=`${ivDate(p[0],true)} · ${ivFmt(p[1])}${item.unit&&!/^\d/.test(item.unit)?' '+item.unit:''}`+(c!=null?` · 구간 처음 대비 ${pct(c)}`:'');
+    tip.hidden=false;const px=X(p[0])/W*box.width;tip.style.left=Math.max(0,Math.min(box.width-tip.offsetWidth,px-tip.offsetWidth/2))+'px'};
+  hit.addEventListener('pointermove',move);hit.addEventListener('pointerdown',move);
+  hit.addEventListener('pointerleave',()=>{cross.setAttribute('visibility','hidden');dot.setAttribute('visibility','hidden');tip.hidden=true});
+  wrap.append(svg);
+}
+function ivContext(host,rows){
+  const I=state.iv,W=Math.max(300,Math.min(980,host.clientWidth||640)),mob=W<520,H=58,l=mob?44:56,r=W-(mob?46:70),t=6,b=H-16;
+  const first=rows[0][0],last=rows.at(-1)[0],step=Math.max(1,Math.ceil(rows.length/600));
+  const pts=rows.filter((_,i)=>i%step===0||i===rows.length-1),vs=pts.map(p=>p[1]),lo=Math.min(...vs),hi=Math.max(...vs)||1;
+  const X=x=>l+(last>first?(x-first)/(last-first):0.5)*(r-l),T=x=>first+(Math.max(l,Math.min(r,x))-l)/(r-l)*(last-first),Y=v=>t+(hi>lo?(hi-v)/(hi-lo):0.5)*(b-t);
+  const svg=obsSvg(W,H,'전체 기간 띠: 끌어서 위 그래프의 구간을 고릅니다');svg.classList.add('iv-context');
+  obsMk(svg,'path',{d:pts.map(([x,v],i)=>(i?'L':'M')+X(x).toFixed(1)+','+Y(v).toFixed(1)).join('')+`L${X(last)},${b}L${X(first)},${b}Z`,fill:'#c8d3e1'});
+  const y0=new Date(first).getUTCFullYear(),y1=new Date(last).getUTCFullYear(),ys=Math.max(1,Math.ceil((y1-y0)/(mob?4:8)));
+  for(let y=y0+1;y<=y1;y+=ys){const x=Date.UTC(y,0,1);obsMk(svg,'text',{x:X(x),y:H-3,class:'obs-ax'},String(y))}
+  const shadeL=obsMk(svg,'rect',{x:l,y:t,width:Math.max(0,X(I.from)-l),height:b-t,fill:'#fff',opacity:0.65});
+  const shadeR=obsMk(svg,'rect',{x:X(I.to),y:t,width:Math.max(0,r-X(I.to)),height:b-t,fill:'#fff',opacity:0.65});
+  const brush=obsMk(svg,'rect',{x:X(I.from),y:t,width:Math.max(2,X(I.to)-X(I.from)),height:b-t,fill:'none',stroke:'#0f2742','stroke-width':1.5,rx:3});
+  const hl=obsMk(svg,'rect',{x:X(I.from)-3,y:t+6,width:6,height:b-t-12,fill:'#0f2742',rx:2});
+  const hr=obsMk(svg,'rect',{x:X(I.to)-3,y:t+6,width:6,height:b-t-12,fill:'#0f2742',rx:2});
+  const minSpan=Math.min(last-first,7*OBS_DAY);let drag=null;
+  const sx=ev=>{const box=svg.getBoundingClientRect();return (ev.clientX-box.left)/box.width*W};
+  const paint=()=>{const a=X(I.from),z=X(I.to);shadeL.setAttribute('width',Math.max(0,a-l));shadeR.setAttribute('x',z);shadeR.setAttribute('width',Math.max(0,r-z));
+    brush.setAttribute('x',a);brush.setAttribute('width',Math.max(2,z-a));hl.setAttribute('x',a-3);hr.setAttribute('x',z-3)};
+  svg.addEventListener('pointerdown',ev=>{const x=sx(ev),a=X(I.from),z=X(I.to);
+    drag=Math.abs(x-a)<10?{m:'l'}:Math.abs(x-z)<10?{m:'r'}:x>a&&x<z?{m:'m',off:T(x)-I.from,span:I.to-I.from}:{m:'m',off:(I.to-I.from)/2,span:I.to-I.from};
+    if(drag.m==='m'&&!(x>a&&x<z)){const c=T(x);I.from=Math.max(first,Math.min(last-drag.span,c-drag.off));I.to=I.from+drag.span;paint()}
+    svg.setPointerCapture(ev.pointerId);ev.preventDefault()});
+  svg.addEventListener('pointermove',ev=>{if(!drag)return;const c=T(sx(ev));
+    if(drag.m==='l')I.from=Math.max(first,Math.min(c,I.to-minSpan));
+    else if(drag.m==='r')I.to=Math.min(last,Math.max(c,I.from+minSpan));
+    else{I.from=Math.max(first,Math.min(last-drag.span,c-drag.off));I.to=I.from+drag.span}
+    paint();cancelAnimationFrame(I.raf);I.raf=requestAnimationFrame(()=>ivRedrawFocus())});
+  const end=()=>{if(drag){drag=null;renderItemView()}};
+  svg.addEventListener('pointerup',end);svg.addEventListener('pointercancel',end);
+  host.append(svg);
+}
+function ivRedrawFocus(){
+  const host=id('item-view'),wrap=host?.querySelector('.iv-wrap');if(!wrap)return;
+  const tip=wrap.querySelector('.iv-tip');wrap.querySelector('.iv-focus')?.remove();wrap.querySelector('.iv-range')?.remove();
+  ivFocus(wrap,tip,currentItem(),allRows('daily'));
+}
+function ivPosition(host,item,rows){
+  const last=rows.at(-1),from=last[0]-3652*OBS_DAY,win=rows.filter(r=>r[0]>=from);if(win.length<10)return;
+  const vs=win.map(r=>r[1]),lo=Math.min(...vs),hi=Math.max(...vs),cur=last[1];
+  const yrs=Math.min(10,Math.max(1,Math.round((last[0]-win[0][0])/365/OBS_DAY)));
+  const N=40,bins=new Array(N).fill(0);for(const v of vs)bins[Math.min(N-1,Math.floor((v-lo)/((hi-lo)||1)*N))]++;
+  const peak=Math.max(...bins),below=vs.filter(v=>v<=cur).length/vs.length*100;
+  let mn=win[0],mx=win[0];for(const p of win){if(p[1]<mn[1])mn=p;if(p[1]>mx[1])mx=p}
+  const avg=vs.reduce((a,b)=>a+b,0)/vs.length;
+  const W=Math.max(300,Math.min(980,host.clientWidth||640)),H=64,l=12,r=W-12,t=6,b=H-18,bw=(r-l)/N,X=v=>l+(hi>lo?(v-lo)/(hi-lo):0.5)*(r-l);
+  const box=rateEl('div','iv-pos');
+  box.append(rateEl('h4',null,`지난 ${yrs}년 값 가운데 지금 위치`));
+  const svg=obsSvg(W,H,`지난 ${yrs}년 값의 분포와 지금 위치`);
+  bins.forEach((c,i)=>{if(c)obsMk(svg,'rect',{x:l+i*bw+0.5,y:b-(c/peak)*(b-t),width:Math.max(1,bw-1),height:(c/peak)*(b-t),fill:(lo+(i+0.5)*(hi-lo)/N)<=cur?'#8ea3bd':'#dbe3ec'})});
+  obsMk(svg,'line',{x1:X(avg),x2:X(avg),y1:t,y2:b,stroke:'#98a2b3','stroke-dasharray':'3 3'});
+  obsMk(svg,'line',{x1:X(cur),x2:X(cur),y1:t-2,y2:b+2,stroke:'#e8590c','stroke-width':2.5});
+  obsMk(svg,'text',{x:Math.max(l+30,Math.min(r-30,X(cur))),y:H-4,class:'oil-lab','text-anchor':'middle',fill:'#e8590c'},'지금 '+ivFmt(cur));
+  obsMk(svg,'text',{x:l,y:H-4,class:'obs-ax','text-anchor':'start'},ivFmt(lo));
+  obsMk(svg,'text',{x:r,y:H-4,class:'obs-ax','text-anchor':'end'},ivFmt(hi));
+  box.append(svg);
+  box.append(rateEl('p','iv-pos-text',`하위 ${below.toFixed(0)}% 자리(값의 ${below.toFixed(0)}%가 지금 이하) · 최저 ${ivFmt(mn[1])} (${ivDate(mn[0],true)}) · 평균 ${ivFmt(avg)} (점선) · 최고 ${ivFmt(mx[1])} (${ivDate(mx[0],true)})`));
+  host.append(box);
 }
 
 async function refresh(){

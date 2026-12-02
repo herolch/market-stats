@@ -736,6 +736,32 @@ footer .foot-title{font-size:12px;color:#5d6b7d;margin:14px 0 4px;font-weight:70
 .obs-line-card h4{margin:0 0 4px;font-size:12px;color:#475467;font-weight:650}
 .obs-line-label{margin:4px 0 0;font-size:12px;color:#101828}
 .obs-note{margin:12px 0 0;color:var(--muted);font-size:12px}
+.combo-v2 .period-rows,.combo-v2 #combo-chart-wrap,.combo-v2 .legend-note,.combo-v2 .stats-label,.combo-v2 .chart-stats,.combo-v2 #combo-caption{display:none}
+.item-view{margin-top:6px}
+.iv-sigma{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;margin:4px 0 10px}
+.iv-cell{display:grid;gap:1px;padding:6px 8px;border-radius:8px;background:#eef0f3;color:#101828;min-width:0}
+.iv-cell.none{background:none;border:1px dashed #c3c9d2;color:#98a2b3}
+.iv-cell.dark{color:#fff}
+.iv-cell-h{font-size:11px;opacity:.85}
+.iv-cell strong{font-size:14px;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.iv-cell-z{font-size:11px;font-variant-numeric:tabular-nums}
+.iv-quick{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:4px}
+.iv-wrap{position:relative}
+.iv-focus{touch-action:pan-y}
+.iv-hit{cursor:crosshair}
+.iv-tip{position:absolute;top:0;z-index:2;padding:4px 8px;border-radius:6px;background:#0f2742;color:#fff;font-size:12px;white-space:nowrap;pointer-events:none}
+.iv-range{margin:2px 0 0;color:var(--muted);font-size:12px}
+.iv-context{margin-top:6px;cursor:grab;touch-action:none;user-select:none}
+.iv-context:active{cursor:grabbing}
+.iv-pos{margin-top:12px;padding-top:8px;border-top:1px solid var(--line)}
+.iv-pos h4{margin:0 0 4px;font-size:13px;color:#475467}
+.iv-pos-text{margin:4px 0 0;font-size:12px;color:#344054}
+@media(max-width:520px){.iv-sigma{grid-template-columns:repeat(5,minmax(58px,1fr));overflow-x:auto}.iv-cell{padding:5px}.iv-cell strong{font-size:12px}}
+details.target-panel{display:block}
+.target-summary{cursor:pointer;font-size:15px;font-weight:700;list-style:revert}
+.target-summary small{font-weight:400;color:var(--muted);font-size:12px}
+.target-body{display:grid;grid-template-columns:1fr 1.1fr;gap:20px;margin-top:10px}
+@media(max-width:800px){.target-body{grid-template-columns:1fr;gap:12px}}
 .oil-head{display:flex;flex-wrap:wrap;align-items:end;gap:8px 12px;margin-bottom:8px}
 .oil-summary{margin:0 0 12px;padding:8px 11px;border-radius:8px;background:#edf6fa;color:#123b54;font-size:13px}
 .oil-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
