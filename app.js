@@ -214,6 +214,8 @@ function categories(){
   add({id:POP_AGE_CAT,label:'인구 구조',group:'pop'});
   add({id:PMAP_CAT,label:'월별 인구·세대',group:'pop'});
   add({id:POP_MOVE_CAT,label:'인구 이동',group:'pop'});
+  add({id:OIL_CAT,label:'유가',group:'price'});                 // 오피넷 (D-관측소-261202-2)
+  add({id:FISCAL_CAT,label:'재정',group:'kr'});               // 열린재정
   for(const kind of MACRO){
     for(const m of Object.values(state[kind]?.items||{})){
       const name=macroGroup(m);
@@ -251,7 +253,7 @@ const TRADE_SCREENS=[
 const GROUPS=[['home','관측 보고'],['intl','국제 경제'],['us','미국 경제'],['cn','중국 경제'],['kr','한국 경제'],['income','소득·자산'],['fin','금융 시장'],['pop','인구 동향'],['realty','부동산 시장'],['price','생활 물가'],['trade','무역·투자']];
 function groupOf(cat){return categories().find(c=>c.id===cat)?.group||'intl'}
 // 중분류는 가나다 순으로 늘어놓는다
-const SUB_ORDER={pop:['pop:age','pmap:pop','pop:move'],income:['inc:hh','inc:assets','inc:region','inc:earned'],price:['macro:생활 물가 채소','macro:생활 물가 과일','macro:생활 물가 곡물','macro:생활 물가 축산','macro:생활 물가 수산'],realty:['rmap:price','hub:supply','hub:stock'],trade:TRADE_SCREENS.map(screen=>screen.id)};
+const SUB_ORDER={pop:['pop:age','pmap:pop','pop:move'],income:['inc:hh','inc:assets','inc:region','inc:earned'],price:['macro:생활 물가 채소','macro:생활 물가 과일','macro:생활 물가 곡물','macro:생활 물가 축산','macro:생활 물가 수산','price:oil'],realty:['rmap:price','hub:supply','hub:stock'],trade:TRADE_SCREENS.map(screen=>screen.id)};
 function subsOf(group){const first={realty:RMAP_CAT,pop:POP_AGE_CAT}[group];const ord=SUB_ORDER[group];
   return categories().filter(c=>c.group===group&&!c.hidden).sort((a,b)=>ord?ord.indexOf(a.id)-ord.indexOf(b.id):first?(a.id===first?-1:b.id===first?1:0):a.label.localeCompare(b.label,'ko'))}
 const lastSub={};                                     // 묶음마다 마지막으로 본 세부 범주 (이번 방문 동안만)
@@ -590,24 +592,25 @@ function renderTiles(){
   const food=isFood(state.cat);
   id('food-section').hidden=!food;
   if(food){
-    for(const section of ['rmap-section','pmap-section','combo-section','hub-section','smap-section','inc-section','rate-section','tmap-section','korea-section','pop-age-section'])id(section).hidden=true;
+    for(const section of ['rmap-section','pmap-section','combo-section','hub-section','smap-section','inc-section','rate-section','tmap-section','korea-section','pop-age-section','oil-section','fiscal-section'])id(section).hidden=true;
     document.querySelector('.target-panel').hidden=true;id('currency-grid').hidden=true;
     renderMetricBar();id('list-more').hidden=true;id('list-unit').hidden=true;
     id('list-title').textContent='생활 물가 · '+state.cat.slice(FOOD_PREFIX.length);
     id('list-desc').textContent='';
     renderFood();return;
   }
-  const relations=state.cat===KOREA_CAT, ages=state.cat===POP_AGE_CAT;
+  const relations=state.cat===KOREA_CAT, ages=state.cat===POP_AGE_CAT, oil=state.cat===OIL_CAT, fiscal=state.cat===FISCAL_CAT;
+  id('oil-section').hidden=!oil;id('fiscal-section').hidden=!fiscal;
   id('korea-section').hidden=!relations;
   id('pop-age-section').hidden=!ages;
-  if(relations||ages||moves){
+  if(relations||ages||moves||oil||fiscal){
     for(const section of ['rmap-section','pmap-section','combo-section','hub-section','smap-section','inc-section','rate-section','tmap-section'])id(section).hidden=true;
     document.querySelector('.target-panel').hidden=true;
     id('currency-grid').hidden=true;
     renderMetricBar();id('list-more').hidden=true;id('list-unit').hidden=true;
-    id('list-title').textContent=relations?'한국 경제 · 남북':'인구 동향 · '+(ages?'인구 구조':'인구 이동');
+    id('list-title').textContent=relations?'한국 경제 · 남북':oil?'생활 물가 · 유가':fiscal?'한국 경제 · 재정':'인구 동향 · '+(ages?'인구 구조':'인구 이동');
     id('list-desc').textContent='';
-    if(relations)renderKoreaRelations();else if(ages)renderPopAge();
+    if(relations)renderKoreaRelations();else if(ages)renderPopAge();else if(oil)renderOil();else if(fiscal)renderFiscal();
     return;
   }
   id('tmap-section').hidden=!tm;
@@ -872,6 +875,10 @@ function renderStatus(){
     id('footer-updated').textContent=`마지막 수집 실행 ${t}`;showNotice('');return;
   }
   if(isRealtyCat(state.cat)||isRmap(state.cat)||isPmap(state.cat)||state.cat.startsWith('macro:')||state.cat.startsWith('hub:')){renderOtherStatus();return}
+  if(!fx&&!state.market?.generated_at){                  // 시장 지표 요약은 게시하지 않음(H-029): 인구·유가·재정 등은 가장 최근 수집 시각만 (12-02)
+    const last=['fx','ecos','fsc','fred','realty','kamis','pop'].map(k=>state[k]?.generated_at).filter(Boolean).sort().pop();
+    setTop(last,`${last?inKorea(last,true):'—'} 수집`,true);showNotice('');return;
+  }
   const summary=fx?state.fx:state.market;
   if(!summary?.generated_at){
     top.textContent='최초 수집 필요';top.className='top-status warn';
@@ -2225,7 +2232,7 @@ const OBS_NS='http://www.w3.org/2000/svg';
 function obsSvg(w,h,label){const s=document.createElementNS(OBS_NS,'svg');s.setAttribute('viewBox',`0 0 ${w} ${h}`);s.setAttribute('class','obs-svg');s.setAttribute('role','img');s.setAttribute('aria-label',label);return s}
 function obsMk(svg,tag,attrs,text){const n=document.createElementNS(OBS_NS,tag);for(const k in attrs)n.setAttribute(k,attrs[k]);if(text!=null)n.textContent=text;svg.appendChild(n);return n}
 function obsItems(spoke){
-  if(spoke.items==='kamis')return Object.keys(state.kamis?.items||{}).map(id=>['kamis',id]);
+  if(spoke.items==='kamis')return Object.keys(state.kamis?.items||{}).map(id=>['kamis',id]).concat([['opinet','B027'],['opinet','D047']]);   // 휘발유·경유 전국 평균 (12-02)
   return spoke.items;
 }
 function obsExtras(spoke){
@@ -2234,6 +2241,7 @@ function obsExtras(spoke){
   return [];
 }
 function obsMeta(kind,id){
+  if(kind==='opinet'){const p=OIL_PRODS.find(x=>x[0]===id);return p?{name:p[1]+' (전국 평균)',unit:'원/L',absolute:false,freq:'D'}:null}
   if(kind==='fx'){const f=fxLookup[id];return f&&state.fx?.currencies?.[id]?{name:f.name,unit:'원',absolute:false,freq:'D'}:null}
   const m=state[kind]?.items?.[id];
   return m?.count?{name:m.name||id,unit:m.unit||'',absolute:Boolean(m.absolute),freq:m.freq||'D'}:null;
@@ -2253,6 +2261,7 @@ async function obsLoad(keys){
   const O=state.obs,need=keys.filter(k=>!O.series.has(k));
   let next=0;
   const worker=async()=>{while(next<need.length){const key=need[next++];const [kind,id]=key.split(':');
+    if(kind==='opinet'){const D=await oilLoad().catch(()=>null);O.series.set(key,D?.nat.get(id)||null);O.prep.delete(key);for(const [,hh] of OBS_H)O.stat.delete(key+'|'+hh);continue}
     const d=await requestJSON(`./data/${kind}/${id}.json`).catch(()=>null);
     O.series.set(key,Array.isArray(d?.daily)?d.daily.filter(r=>Number.isFinite(r?.[1])):null);
     O.prep.delete(key);for(const [,hh] of OBS_H)O.stat.delete(key+'|'+hh);}};
@@ -2325,6 +2334,7 @@ function obsOpen(p){
   }
   if(p.kind==='etf'){state.sel={kind:'etf',id:p.id};selectCategory(ETF_CAT);selectItem(etfItem(p.id));toChart();return}
   if(p.kind==='fx'){const f=fxLookup[p.id];selectCategory(FX_CAT);if(f){selectItem(fxItem(f));toChart()}return}
+  if(p.kind==='opinet'){state.oil.prod=p.id;state.oil.area=null;selectCategory(OIL_CAT);window.scrollTo({top:0,behavior:'smooth'});return}
   if(p.kind==='pop'){state.pmap.path=/^pop_\d\d$/.test(p.id)?[p.id.slice(4)]:[];selectCategory(PMAP_CAT);window.scrollTo({top:0,behavior:'smooth'});return}
   const m=state[p.kind]?.items?.[p.id];if(!m)return;
   const cat=catOfSel(p.kind,p.id);
@@ -2519,6 +2529,228 @@ function renderObservatory(){
   lines.append(rateEl('h3',null,'기준선 · '+(h<=7?'최근 3년 일간':h<365?'최근 10년 월간':'전체 기간')+' · 노란 띠 = '+OBS_H.find(x=>x[0]===h)[1]));
   box.append(lines);obsLines(lines,h);
   box.append(rateEl('p','obs-note','σ: 이번 변화를 그 지표의 지난 10년 같은 길이 변화의 평균 크기로 나눈 값(±1σ 안이면 평소 범위). 종목·ETF는 같은 날 무리 안에서의 위치입니다. 기준선은 구간 시작을 100(금리는 0bp)으로 맞추고, 가장 크게 움직인 선만 색을 넣었습니다. 늦게 나오거나 끊긴 자료는 계산에서 뺍니다. 국내 지표만 봅니다.'));
+}
+
+// ===== 유가·재정 (D-관측소-261202-2) =====
+// 게시 CSV(오피넷 data/opinet, 열린재정 data/fiscal)를 읽어 그린다.
+const OIL_CAT='price:oil',FISCAL_CAT='kr:fiscal';
+async function requestCSV(path){
+  const url=path.startsWith('./data/')?DATA_BASE+path.slice(7):path;
+  const res=await fetch(url+'?v='+Date.now(),{cache:'no-store'});
+  if(!res.ok)throw new Error(`HTTP ${res.status}`);
+  const text=(await res.text()).replace(/^﻿/,'');
+  const rows=[];let row=[],f='',q=false;
+  for(let i=0;i<text.length;i++){const c=text[i];
+    if(q){if(c==='"'){if(text[i+1]==='"'){f+='"';i++}else q=false}else f+=c}
+    else if(c==='"')q=true;else if(c===','){row.push(f);f=''}
+    else if(c==='\n'||c==='\r'){if(c==='\r'&&text[i+1]==='\n')i++;row.push(f);if(row.some(x=>x!==''))rows.push(row);row=[];f=''}
+    else f+=c}
+  if(f||row.length){row.push(f);rows.push(row)}
+  const head=rows.shift()||[];
+  return rows.map(r=>Object.fromEntries(head.map((h,i)=>[h,r[i]])));
+}
+const numOf=v=>{const n=Number(String(v??'').replace(/,/g,''));return Number.isFinite(n)?n:null};
+const ymd=s=>String(s).replace(/^(\d{4})(\d\d)(\d\d)$/,'$1-$2-$3');
+const mdText=s=>String(s).slice(5,10).replace('-','.');
+
+// ---------- 유가 ----------
+const OIL_PRODS=[['B027','보통휘발유'],['D047','경유'],['B034','고급휘발유'],['C004','실내등유'],['K015','자동차용 부탄']];
+const OIL_BRANDS={SKE:'SK에너지',GSC:'GS칼텍스',HDO:'HD현대오일뱅크',SOL:'S-OIL',RTO:'알뜰(자영)',RTX:'알뜰(고속도로)',NHO:'알뜰(농협)',ETC:'자가상표',E1G:'E1',SKG:'SK가스'};
+// 시도 타일: [이름, 열, 줄] — 대략 제자리 (오피넷 지역 코드, 20 = 전남광주통합특별시로 봄)
+const OIL_AREAS={'15':['인천',0,0],'01':['서울',1,0],'03':['강원',2,0],'05':['충남',0,1],'02':['경기',1,1],'04':['충북',2,1],'08':['경북',3,1],
+  '19':['세종',0,2],'17':['대전',1,2],'14':['대구',3,2],'06':['전북',0,3],'09':['경남',2,3],'18':['울산',3,3],'20':['전남광주',0,4],'11':['제주',1,4],'10':['부산',3,4]};
+state.oil={prod:'B027',area:null,data:null,loading:null};
+async function oilLoad(){
+  const O=state.oil;if(O.data)return O.data;
+  O.loading??=Promise.all(['nat','area','brand'].map(k=>requestCSV(`./data/opinet/${k}_daily.csv`).catch(()=>null))).then(([nat,area,brand])=>{
+    const put=(map,keys,row)=>{let m=map;for(const k of keys.slice(0,-1)){if(!m.has(k))m.set(k,new Map());m=m.get(k)}const last=keys.at(-1);if(!m.has(last))m.set(last,[]);m.get(last).push(row)};
+    const D={nat:new Map(),area:new Map(),brand:new Map()};
+    for(const r of nat||[]){const v=numOf(r['가격']);if(v)put(D.nat,[r['제품']],[ymd(r['날짜']),v])}
+    for(const r of area||[]){const v=numOf(r['가격']);if(v)put(D.area,[r['제품'],r['지역']],[ymd(r['날짜']),v])}
+    for(const r of brand||[]){const v=numOf(r['가격']);if(v)put(D.brand,[r['제품'],r['상표']],[ymd(r['날짜']),v])}
+    const sort=m=>{for(const v of m.values()){if(v instanceof Map)sort(v);else v.sort((a,b)=>a[0]<b[0]?-1:1)}};sort(D.nat);sort(D.area);sort(D.brand);
+    O.data=D.nat.size?D:null;return O.data;
+  });
+  return O.loading;
+}
+const oilAt=(rows,date)=>{let v=null;for(const [d,x] of rows||[]){if(d<=date)v=x;else break}return v};
+const oilBack=(rows,days)=>{if(!rows?.length)return null;const t=obsT(rows.at(-1)[0])-days*OBS_DAY;let v=null;for(const [d,x] of rows){if(obsT(d)<=t)v=x;else break}return v};
+const won=v=>Math.round(v).toLocaleString('ko-KR');
+const signWon=v=>(v>0?'+':v<0?'−':'±')+Math.abs(Math.round(v)).toLocaleString('ko-KR')+'원';
+async function renderOil(){
+  const box=id('oil-section'),O=state.oil;
+  if(!O.data){box.replaceChildren(rateEl('p','rmap-note','유가 자료를 불러오는 중…'));await oilLoad();if(state.cat!==OIL_CAT)return}
+  const D=O.data;box.replaceChildren();
+  if(!D){box.append(rateEl('p','rmap-note','유가 자료를 불러오지 못했습니다.'));return}
+  const head=rateEl('div','oil-head');
+  head.append(rateBtns(OIL_PRODS,O.prod,v=>{O.prod=v;renderOil()}));
+  if(O.area){const c=rateEl('button','obs-chip',(OIL_AREAS[O.area]?.[0]||O.area)+' 선 지우기 ×');c.type='button';c.addEventListener('click',()=>{O.area=null;renderOil()});head.append(c)}
+  box.append(head);
+  const nat=D.nat.get(O.prod)||[],last=nat.at(-1);
+  if(!last){box.append(rateEl('p','rmap-note','이 제품의 자료가 없습니다.'));return}
+  const lv=last[1],ch=d=>{const p=oilBack(nat,d);return p?[lv-p,(lv/p-1)*100]:null};
+  const vals=nat.map(r=>r[1]),lo=Math.min(...vals),hi=Math.max(...vals);
+  const parts=[`${mdText(last[0])} 전국 평균 ${won(lv)}원/L`];
+  for(const [d,l] of [[1,'전일'],[7,'1주'],[30,'1개월']]){const c=ch(d);if(c)parts.push(`${l} ${signWon(c[0])} (${pct(c[1])})`)}
+  parts.push(`${nat.length}일 중 최저 ${won(lo)} · 최고 ${won(hi)}`);
+  box.append(rateEl('p','oil-summary',parts.join(' · ')));
+  const grid=rateEl('div','oil-grid'),left=rateEl('div','oil-left'),right=rateEl('div','oil-right');
+  grid.append(left,right);box.append(grid);
+  left.append(rateEl('h3','rate-h','전국 평균과 상표별 범위'));oilRibbon(left,D,O.prod);
+  right.append(rateEl('h3','rate-h','시도별 · 전국 평균과의 차이'));oilTiles(right,D,O.prod,lv,last[0]);
+  const slope=rateEl('div','oil-slope');slope.append(rateEl('h3','rate-h','상표별 · 30일 전 → 오늘'));box.append(slope);oilSlope(slope,D,O.prod);
+  box.append(rateEl('p','rmap-note','자료: 한국석유공사 오피넷(주유소 일별 평균 판매가, 원/L). 띠는 그날 상표별 평균 가격의 최저~최고입니다. 시도 칸 색은 전국 평균보다 비싸면 빨강, 싸면 파랑(±60원에서 가장 진함). 칸을 누르면 위 그림에 그 시도 선이 겹칩니다.'));
+}
+function oilRibbon(wrap,D,prod){
+  const nat=D.nat.get(prod)||[],brands=D.brand.get(prod)||new Map(),area=state.oil.area?D.area.get(prod)?.get(state.oil.area):null;
+  const bnd=nat.map(([d])=>{const v=[...brands.values()].map(rows=>{const r=rows.find(x=>x[0]===d);return r?r[1]:null}).filter(x=>x!=null);return v.length?[Math.min(...v),Math.max(...v)]:null});
+  const W=Math.max(320,Math.min(760,wrap.clientWidth||640)),H=250,l=48,r=W-12,t=10,b=H-24;
+  const all=[...nat.map(x=>x[1]),...bnd.flat().filter(x=>x!=null),...(area||[]).map(x=>x[1])];
+  let lo=Math.min(...all),hi=Math.max(...all);const pad=(hi-lo)*0.08||10;lo-=pad;hi+=pad;
+  const X=i=>l+(nat.length>1?i/(nat.length-1):0.5)*(r-l),Y=v=>t+(hi-v)/(hi-lo)*(b-t);
+  const svg=obsSvg(W,H,'전국 평균 가격과 상표별 최저~최고 범위');
+  for(let k=0;k<=4;k++){const v=lo+(hi-lo)*k/4;obsMk(svg,'line',{x1:l,x2:r,y1:Y(v),y2:Y(v),stroke:'#eef0f3'});obsMk(svg,'text',{x:l-5,y:Y(v)+4,class:'obs-ax','text-anchor':'end'},won(v))}
+  nat.forEach(([d],i)=>{if(d.endsWith('-01')||i===0||i===nat.length-1)obsMk(svg,'text',{x:X(i),y:H-6,class:'obs-ax'},mdText(d))});
+  const up=[],dn=[];bnd.forEach((v,i)=>{if(v){up.push(X(i).toFixed(1)+','+Y(v[1]).toFixed(1));dn.unshift(X(i).toFixed(1)+','+Y(v[0]).toFixed(1))}});
+  if(up.length)obsMk(svg,'polygon',{points:[...up,...dn].join(' '),fill:'#dbe7f6',stroke:'none'});
+  const line=(rows,col,w)=>obsMk(svg,'path',{d:rows.map(([d,v])=>{const i=nat.findIndex(x=>x[0]===d);return i<0?'':(X(i).toFixed(1)+','+Y(v).toFixed(1))}).filter(Boolean).map((p,i)=>(i?'L':'M')+p).join(''),fill:'none',stroke:col,'stroke-width':w,'stroke-linejoin':'round'});
+  line(nat,'#0f2742',2.2);
+  if(area?.length){line(area,'#e8590c',1.8);const e=area.at(-1),i=nat.findIndex(x=>x[0]===e[0]);if(i>=0)obsMk(svg,'text',{x:X(i)-4,y:Y(e[1])-6,class:'oil-lab','text-anchor':'end',fill:'#e8590c'},`${OIL_AREAS[state.oil.area]?.[0]||''} ${won(e[1])}`)}
+  const e=nat.at(-1);obsMk(svg,'circle',{cx:X(nat.length-1),cy:Y(e[1]),r:3.5,fill:'#0f2742'});
+  obsMk(svg,'text',{x:X(nat.length-1)-4,y:Y(e[1])+14,class:'oil-lab','text-anchor':'end'},`전국 ${won(e[1])}`);
+  const step=(r-l)/Math.max(1,nat.length-1);
+  nat.forEach(([d,v],i)=>{const g=obsMk(svg,'rect',{x:X(i)-step/2,y:t,width:step,height:b-t,fill:'transparent'});
+    obsMk(g,'title',{},`${mdText(d)} 전국 ${won(v)}원`+(bnd[i]?` · 상표 ${won(bnd[i][0])}~${won(bnd[i][1])}`:'')+(area?` · ${OIL_AREAS[state.oil.area]?.[0]} ${won(oilAt(area,d)||0)}`:''))});
+  wrap.append(svg);
+}
+function oilTiles(wrap,D,prod,natLast,lastDate){
+  const areas=D.area.get(prod)||new Map(),grid=rateEl('div','oil-tiles');
+  for(const [code,[name,col,row]] of Object.entries(OIL_AREAS)){
+    const rows=areas.get(code);const v=rows?.length?rows.at(-1)[1]:null,diff=v!=null?v-natLast:null;
+    const tile=rateEl('button','oil-tile'+(state.oil.area===code?' on':''));tile.type='button';
+    tile.style.gridColumn=String(col+1);tile.style.gridRow=String(row+1);
+    tile.style.background=diff==null?'#f2f4f7':obsMix('#f2f4f7',diff>=0?'#d03b3b':'#2563c9',Math.min(0.85,Math.abs(diff)/60));
+    tile.style.color=diff!=null&&Math.abs(diff)>40?'#fff':'#101828';
+    tile.append(rateEl('strong',null,name),rateEl('span','oil-tile-v',v!=null?won(v):'—'),rateEl('span','oil-tile-d',diff!=null?signWon(diff):''));
+    if(rows?.length>2){const s=obsSvg(80,20,name+' 추이'),vs=rows.map(r=>r[1]),a=Math.min(...vs),z=Math.max(...vs)||1;
+      obsMk(s,'path',{d:rows.map((r,i)=>(i?'L':'M')+(i/(rows.length-1)*78+1).toFixed(1)+','+(18-(z>a?(r[1]-a)/(z-a):0.5)*16).toFixed(1)).join(''),fill:'none',stroke:'currentColor','stroke-width':1.2,opacity:0.8});
+      s.setAttribute('class','oil-spark');tile.append(s)}
+    tile.title=`${name} ${v!=null?won(v)+'원':'자료 없음'} (${mdText(lastDate)}) · 전국 대비 ${diff!=null?signWon(diff):'—'}`;
+    tile.addEventListener('click',()=>{state.oil.area=state.oil.area===code?null:code;renderOil()});
+    grid.append(tile);
+  }
+  wrap.append(grid);
+}
+function oilSlope(wrap,D,prod){
+  const brands=D.brand.get(prod)||new Map(),pts=[];
+  for(const [code,rows] of brands){const now=rows.at(-1),then=oilBack(rows,30);if(now&&then)pts.push({code,name:OIL_BRANDS[code]||code,a:then,b:now[1]})}
+  if(!pts.length){wrap.append(rateEl('p','rmap-note','상표별 30일 비교 자료가 없습니다.'));return}
+  const W=Math.max(320,Math.min(760,wrap.clientWidth||640)),H=Math.max(160,pts.length*22+30),x1=W*0.3,x2=W*0.7,t=16,b=H-12;
+  const vs=pts.flatMap(p=>[p.a,p.b]);let lo=Math.min(...vs),hi=Math.max(...vs);const pad=(hi-lo)*0.05||5;lo-=pad;hi+=pad;
+  const Y=v=>t+(hi-v)/(hi-lo)*(b-t);
+  const spread=(list,key)=>{const s=list.map(p=>({p,y:Y(p[key])})).sort((a,b)=>a.y-b.y);for(let i=1;i<s.length;i++)if(s[i].y-s[i-1].y<13)s[i].y=s[i-1].y+13;return new Map(s.map(o=>[o.p,o.y]))};
+  const ya=spread(pts,'a'),yb=spread(pts,'b');
+  const svg=obsSvg(W,H,'상표별 30일 전과 오늘 가격');
+  obsMk(svg,'text',{x:x1,y:10,class:'obs-ax'},'30일 전');obsMk(svg,'text',{x:x2,y:10,class:'obs-ax'},'오늘');
+  for(const p of pts){const col=p.b>=p.a?'#d03b3b':'#2563c9';
+    obsMk(svg,'line',{x1,y1:Y(p.a),x2,y2:Y(p.b),stroke:col,'stroke-width':1.8,opacity:0.85});
+    obsMk(svg,'circle',{cx:x1,cy:Y(p.a),r:3,fill:col});obsMk(svg,'circle',{cx:x2,cy:Y(p.b),r:3,fill:col});
+    obsMk(svg,'text',{x:x1-6,y:ya.get(p)+4,class:'oil-lab','text-anchor':'end'},`${p.name} ${won(p.a)}`);
+    obsMk(svg,'text',{x:x2+6,y:yb.get(p)+4,class:'oil-lab','text-anchor':'start'},`${won(p.b)} (${signWon(p.b-p.a)})`)}
+  wrap.append(svg);
+}
+
+// ---------- 재정 ----------
+state.fiscal={year:null,office:null,data:null,loading:null};
+async function fiscalLoad(){
+  const F=state.fiscal;if(F.data)return F.data;
+  F.loading??=requestCSV('./data/fiscal/summary_add.csv').catch(()=>null).then(rows=>{
+    if(!rows?.length)return null;
+    const years=new Map();                                  // 연도 → {dg: Map(차수 → Map(소관 → 금액)), max}
+    for(const r of rows){
+      const y=Number(r.FSCL_YY),dg=Number(r.SBUDG_DGR)||0,o=r.OFFC_NM;if(!y||!o)continue;
+      const v=dg===0?numOf(r.Y_YY_DFN_KCUR_AMT):numOf(r.Y_YY_MEDI_KCUR_AMT);
+      if(!years.has(y))years.set(y,{dg:new Map(),max:0});
+      const Y=years.get(y);Y.max=Math.max(Y.max,dg);
+      if(!Y.dg.has(dg))Y.dg.set(dg,new Map());
+      const m=Y.dg.get(dg);m.set(o,(m.get(o)||0)+(v||0));
+    }
+    const out=[...years.entries()].sort((a,b)=>a[0]-b[0]).map(([y,Y])=>{
+      const steps=[...Y.dg.keys()].sort((a,b)=>a-b).map(d=>[d,[...Y.dg.get(d).values()].reduce((a,b)=>a+b,0)]);
+      return {year:y,max:Y.max,base:Y.dg.get(0)||new Map(),final:Y.dg.get(Y.max)||Y.dg.get(0)||new Map(),steps};
+    });
+    F.data=out;return out;
+  });
+  return F.loading;
+}
+const jo=v=>(v/1e9).toLocaleString('ko-KR',{maximumFractionDigits:1})+'조';   // 천원 → 조원
+async function renderFiscal(){
+  const box=id('fiscal-section'),F=state.fiscal;
+  if(!F.data){box.replaceChildren(rateEl('p','rmap-note','재정 자료를 불러오는 중…'));await fiscalLoad();if(state.cat!==FISCAL_CAT)return}
+  const D=F.data;box.replaceChildren();
+  if(!D?.length){box.append(rateEl('p','rmap-note','재정 자료를 불러오지 못했습니다.'));return}
+  const years=D.map(d=>d.year);if(!years.includes(F.year))F.year=years.at(-1);
+  const cur=D.find(d=>d.year===F.year),prev=D.find(d=>d.year===F.year-1);
+  const sum=m=>[...m.values()].reduce((a,b)=>a+b,0);
+  const baseT=sum(cur.base),finalT=sum(cur.final),prevT=prev?sum(prev.final):null;
+  const head=rateEl('div','oil-head');
+  const sel=ageOptions('연도',years.slice().reverse().map(y=>[String(y),y+'년']),String(F.year),v=>{F.year=Number(v);renderFiscal()});
+  head.append(sel);
+  if(F.office){const c=rateEl('button','obs-chip',F.office+' 선 · 해제 ×');c.type='button';c.addEventListener('click',()=>{F.office=null;renderFiscal()});head.append(c)}
+  box.append(head);
+  box.append(rateEl('p','oil-summary',`${F.year}년 본예산 ${jo(baseT)}`+(cur.max?` → 추경 ${cur.max}회 뒤 ${jo(finalT)} (${finalT-baseT>=0?'+':''}${jo(finalT-baseT)})`:' · 추경 없음')
+    +(prevT?` · 전년 최종 대비 ${pct((finalT/prevT-1)*100)}`:'')));
+  const grid=rateEl('div','oil-grid'),left=rateEl('div','oil-left'),right=rateEl('div','oil-right');grid.append(left,right);box.append(grid);
+  left.append(rateEl('h3','rate-h',`소관별 ${F.year}년 최종 예산 · 색 = 전년 대비`));
+  const tree=rateEl('div','rmap-tree fiscal-tree');left.append(tree);const legend=rateEl('div','rmap-legend');left.append(legend);
+  const items=[...cur.final.entries()].filter(([,v])=>v>0).map(([o,v])=>{const p=prev?.final.get(o);return {key:o,label:o,n:v,v,yoy:p?(v/p-1)*100:null,base:cur.base.get(o)||0}}).sort((a,b)=>b.v-a.v);
+  if(!F.office)F.office=items[0]?.key||null;
+  tmCells(tree,tmLimit(items,80),{stOf:t=>t,tone:t=>ageTone(t?.yoy),isOn:t=>t.key===F.office,unit:'',noSmallList:true,
+    layouts:t=>{const nm={cls:'nm',text:t.label},big={cls:'big',text:jo(t.n)},ch={cls:'ch',text:t.yoy==null?'전년 없음':pct(t.yoy)};
+      return [[nm,big,ch],[nm,big],[{cls:'mix',text:`${t.label} ${jo(t.n)}`}],[nm]]},
+    tipLines:t=>[t.label,`최종 ${jo(t.n)} (본예산 ${jo(t.base)})`,`전년 대비 ${t.yoy==null?'같은 이름 없음':pct(t.yoy)}`,`전체의 ${(t.n/finalT*100).toFixed(1)}%`],
+    go:t=>{F.office=t.key;renderFiscal()}});
+  tmLegend(legend,AGE_TONES,`칸 크기: 그해 최종 예산(추경 반영) · 색: 같은 소관 이름의 전년 최종 대비. 이름이 바뀐 소관은 "비교 자료 없음". 칸을 누르면 오른쪽 아래 선이 그 소관으로 바뀝니다(휴대전화는 두 번).`);
+  right.append(rateEl('h3','rate-h','해마다 본예산 + 추경 차수'));fiscalSteps(right,D,F);
+  const line=rateEl('div','fiscal-line');line.append(rateEl('h3','rate-h',`${F.office||''} · 해마다 본예산과 최종 예산`));right.append(line);fiscalOffice(line,D,F.office);
+  box.append(rateEl('p','rmap-note','자료: 기획재정부 열린재정(세출 예산, 추경 차수별). 일반·특별회계 합계이며 금액은 조원(천원 단위 자료를 나눔). 소관 이름은 그해 이름 그대로입니다(부처 개편 때 선이 끊김). 결산은 기금·내부 거래 구분을 확인한 뒤 넣습니다.'));
+}
+function fiscalSteps(wrap,D,F){
+  const W=Math.max(320,Math.min(760,wrap.clientWidth||640)),H=220,l=44,r=W-8,t=14,b=H-22;
+  const max=Math.max(...D.flatMap(d=>d.steps.map(s=>s[1])));
+  const bw=(r-l)/D.length,Y=v=>b-(v/max)*(b-t);
+  const svg=obsSvg(W,H,'해마다 본예산과 추경 차수별 증액');
+  for(let k=0;k<=4;k++){const v=max*k/4;obsMk(svg,'line',{x1:l,x2:r,y1:Y(v),y2:Y(v),stroke:'#eef0f3'});obsMk(svg,'text',{x:l-4,y:Y(v)+4,class:'obs-ax','text-anchor':'end'},Math.round(v/1e9)+'조')}
+  const shades=['#f5c76a','#eda100','#c98500','#9a6500','#6e4800'];
+  D.forEach((d,i)=>{const x=l+i*bw+bw*0.15,w=bw*0.7,on=d.year===F.year;
+    const g=obsMk(svg,'g',{class:'fiscal-bar',opacity:on?1:0.75});
+    let prevV=0;d.steps.forEach(([dg,v],k)=>{const lo=k?prevV:0,hi=v;if(hi>lo)obsMk(g,'rect',{x,y:Y(hi),width:w,height:Math.max(0.5,Y(lo)-Y(hi)),fill:k?shades[Math.min(k-1,4)]:(on?'#0f2742':'#8ea3bd')});prevV=Math.max(prevV,v)});
+    if(d.max)obsMk(g,'text',{x:x+w/2,y:Y(prevV)-3,class:'obs-ax'},d.max+'차');
+    if(on)obsMk(g,'rect',{x:x-1.5,y:Y(prevV)-1.5,width:w+3,height:b-Y(prevV)+1.5,fill:'none',stroke:'#0f2742','stroke-width':1.5});
+    if(i%Math.ceil(D.length/(W<520?5:10))===0||on)obsMk(svg,'text',{x:x+w/2,y:H-6,class:'obs-ax'+(on?' on':'')},String(d.year).slice(2)+'년');
+    obsMk(g,'title',{},`${d.year}년 본예산 ${jo(d.steps[0][1])}`+d.steps.slice(1).map(([dg,v])=>` → ${dg}차 추경 ${jo(v)}`).join(''));
+    g.addEventListener('click',()=>{F.year=d.year;renderFiscal()});
+  });
+  wrap.append(svg);
+  const key=rateEl('div','obs-key');key.append(rateEl('span','fiscal-key-base','본예산'),rateEl('span','fiscal-key-add','추경 증액(차수마다 진해짐)'));wrap.append(key);
+}
+function fiscalOffice(wrap,D,office){
+  if(!office)return;
+  const pts=D.map(d=>({y:d.year,base:d.base.get(office)??null,fin:d.final.get(office)??null}));
+  const vals=pts.flatMap(p=>[p.base,p.fin]).filter(v=>v!=null);if(!vals.length){wrap.append(rateEl('p','rmap-note','이 소관의 자료가 없습니다.'));return}
+  const W=Math.max(320,Math.min(760,wrap.clientWidth||640)),H=170,l=44,r=W-8,t=10,b=H-22,max=Math.max(...vals)*1.08;
+  const X=i=>l+(D.length>1?i/(D.length-1):0.5)*(r-l),Y=v=>b-(v/max)*(b-t);
+  const svg=obsSvg(W,H,office+' 해마다 예산');
+  for(let k=0;k<=3;k++){const v=max*k/3;obsMk(svg,'line',{x1:l,x2:r,y1:Y(v),y2:Y(v),stroke:'#eef0f3'});obsMk(svg,'text',{x:l-4,y:Y(v)+4,class:'obs-ax','text-anchor':'end'},(v/1e9).toFixed(v/1e9<10?1:0)+'조')}
+  const path=key=>{let d='',on=false;pts.forEach((p,i)=>{if(p[key]==null){on=false;return}d+=(on?'L':'M')+X(i).toFixed(1)+','+Y(p[key]).toFixed(1);on=true});return d};
+  obsMk(svg,'path',{d:path('base'),fill:'none',stroke:'#8ea3bd','stroke-width':1.6,'stroke-dasharray':'4 3'});
+  obsMk(svg,'path',{d:path('fin'),fill:'none',stroke:'#0f2742','stroke-width':2});
+  pts.forEach((p,i)=>{if(p.fin!=null&&p.y===state.fiscal.year)obsMk(svg,'circle',{cx:X(i),cy:Y(p.fin),r:4,fill:'#0f2742'});
+    if(i%Math.ceil(D.length/(W<520?5:10))===0)obsMk(svg,'text',{x:X(i),y:H-6,class:'obs-ax'},String(p.y).slice(2)+'년')});
+  wrap.append(svg);
+  const key=rateEl('div','obs-key');key.append(rateEl('span','fiscal-key-fin','최종(추경 반영)'),rateEl('span','fiscal-key-basel','본예산(점선)'));
+  const gaps=pts.filter(p=>p.fin==null).length;if(gaps)key.append(rateEl('span',null,`이 이름이 없는 해 ${gaps}개(이름 바뀜·신설)`));
+  wrap.append(key);
 }
 
 async function refresh(){
