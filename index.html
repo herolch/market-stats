@@ -7,7 +7,7 @@
   <meta name="description" content="환율과 시장 지표를 살펴보는 개인용 참고 대시보드" />
   <link rel="icon" href="./assets/icon.svg" type="image/svg+xml" />
   <link rel="manifest" href="./manifest.webmanifest" />
-  <link rel="stylesheet" href="./styles.css?v=item-view-261202-3" />
+  <link rel="stylesheet" href="./styles.css?v=korea-mini-261202-45" />
   <title>경제 통계 관측소</title>
 </head>
 <body>
@@ -103,11 +103,18 @@
           <div id="korea-aid-chart"></div>
           <p class="rmap-note">자료: OCHA Financial Tracking Service. 북한 대상 전체 지원에는 한국 정부 지원이 포함됩니다. 지급과 약정을 합산합니다.</p>
         </section>
-        <div class="observer-charts">
-          <section><h3>남북회담</h3><p>연도별 자료 준비 중</p></section>
-          <section><h3>이산가족</h3><p>연도별 자료 준비 중</p></section>
-        </div>
-        <section><h3>통일부 예산</h3><p>웹 게시 기준을 확인 중입니다.</p></section>
+        <section class="korea-block">
+          <h3>통일부 예산 · 해마다 확정(막대)과 정부안(점)</h3>
+          <div id="korea-budget-chart"></div>
+          <p class="rmap-note" id="korea-budget-note"></p>
+          <div id="korea-budget-detail"></div>
+        </section>
+        <section class="korea-block">
+          <h3>이산가족 연표 · 해마다 기록된 일의 수</h3>
+          <div id="korea-family-chart"></div>
+          <p class="rmap-note">자료: 통일부 남북이산가족 연표(공공데이터포털). 상봉 인원이 아니라 연표에 적힌 일(행사·합의·발표 등)의 수입니다. 진한 막대는 많았던 해입니다.</p>
+        </section>
+        <p class="rmap-note">남북회담: 통일부 연도별 회담 현황(271건)은 아직 공개 자료로 게시되지 않았습니다.</p>
       </section>
       <section class="panel rmap-panel pmap-panel" id="smap-section" hidden>
         <div class="rmap-head">
@@ -272,6 +279,6 @@
       </footer>
     </main>
   </div>
-  <script src="./app.js?v=item-view-261202-3" defer></script>
+  <script src="./app.js?v=korea-mini-261202-45" defer></script>
 </body>
 </html>

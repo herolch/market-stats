@@ -38,7 +38,7 @@ const GROUP_ALIAS = {'한국 첨단산업':'한국 무역','한국 예적금 금
 const macroGroup = m => GROUP_ALIAS[m?.group]||m?.group||'기타';
 // 범주 이름 바꾸기 (id 는 그대로, 보이는 이름만)
 const CAT_LABEL = {'지수':'주가지수'};
-const MACRO_DESC = '항목을 누르면 아래 그래프가 바뀝니다. 지표마다 발표 주기(일·주·월·분기)가 다릅니다. 직전 발표 대비와 1년 전 대비는 % 변동이고, 단위가 % 인 지표(금리·성장률)는 %p(두 값의 차이)입니다. 10년 최저는 최근 10년 중 가장 낮은 값이고 괄호 안은 지금 값과의 차이입니다.';
+const MACRO_DESC = '줄을 누르면 아래 그래프가 바뀝니다. 줄마다 지금 값, 직전 발표 대비, 최근 1년 작은 선, σ(이번 변화가 평소의 몇 배인지: 일별은 1일, 월별은 1개월, 분기·연은 1년 변화 기준)를 적었습니다. 단위가 % 인 지표(금리·성장률)의 변화는 %p입니다. 기간별 변화와 지난 10년 중 위치는 아래 그래프 위·아래에 있습니다.';
 // 부동산 지표: [키, 이름, 단위, 같은 종류의 건수 키]
 const REALTY_METRICS = {
   house:[['trade_ppm','매매 ㎡당','만원/㎡','trade_n'],['jeonse_ppm','전세 ㎡당','만원/㎡','jeonse_n'],
@@ -703,6 +703,7 @@ function renderTiles(){
   }
   id('currency-grid').classList.remove('etf-cats');
   id('currency-grid').classList.toggle('home-grid',state.cat===HOME_CAT);   // 주요 지표: 넓은 화면은 3칸 × 2줄
+  const mini=String(state.cat).startsWith('macro:');id('currency-grid').classList.toggle('mini-grid',mini);   // 경제 지표: 작은 줄 (12-02)
   const fx=state.cat===FX_CAT;
   const label=categories().find(c=>c.id===state.cat)?.label||'';
   const grp=groupOf(state.cat);
@@ -729,7 +730,7 @@ function renderTiles(){
   const LIMIT=cols<=1?4:cols*2;
   // 접힌 상태에서는 늘 앞의 칸만 보인다 (고른 항목이 뒤쪽이어도 순서를 바꾸지 않는다).
   const home=state.cat===HOME_CAT;
-  const lim=home?6:LIMIT;                             // 주요 지표는 6칸만 보이고 나머지는 '전체 보기'
+  const lim=home?6:mini?(cols<=1?5:6):LIMIT;                             // 주요 지표는 6칸만 보이고 나머지는 '전체 보기'
   const shown=!state.expanded&&all.length>lim?all.slice(0,lim):all;
   const more=id('list-more');
   more.hidden=all.length<=lim;
@@ -741,6 +742,7 @@ function renderTiles(){
     const btn=document.createElement('button');btn.type='button';
     btn.className='currency-tile'+(on?' selected':'');
     btn.setAttribute('aria-pressed',on?'true':'false');
+    if(mini&&MACRO.includes(item.kind)){miniRow(btn,item,q);btn.addEventListener('click',()=>{selectItem(item);id('combo-section').scrollIntoView({behavior:'smooth',block:'start'})});grid.appendChild(btn);continue}
     const title=document.createElement('span');title.className='tile-name';title.textContent=item.title;
     const top=document.createElement('span');top.className='tile-rate-row tile-head';
     const rate=document.createElement('strong');rate.className='tile-amount';rate.textContent=(q.valueFormat||prettyRate)(q.value);
@@ -796,6 +798,7 @@ function renderTiles(){
     });
     grid.appendChild(btn);
   }
+  if(mini)miniFill(grid,shown);
 }
 
 // 서울 아파트: 칸의 대표 값과 그래프에 쓸 지표를 고르는 단추
@@ -1714,7 +1717,7 @@ function incSvg(series,split,freq,w,colors,options){
   const all=split.flatMap(l=>(series?.[l]||[]).map(r=>r[1])).filter(v=>v!=null);
   const ds=options?.dates||[...new Set(split.flatMap(l=>(series?.[l]||[]).map(r=>r[0])))].sort();
   if(!all.length||ds.length<1)return svg;
-  let lo=Math.min(...all),hi=Math.max(...all);const pad=(hi-lo)*0.08||1;lo-=pad;hi+=pad;
+  let lo=Math.min(...all),hi=Math.max(...all);const pad=(hi-lo)*0.08||1;const nonneg=lo>=0;lo-=pad;hi+=pad;if(options?.floor0&&nonneg)lo=Math.max(lo,0);   // 값이 모두 0 이상이면 축을 0 아래로 내리지 않음
   const at=options?.position||((date)=>ds.indexOf(date)),start=at(ds[0]),span=at(ds.at(-1))-start;
   const X=d=>L+(span?(at(d)-start)/span:0.5)*(W-L-R),Y=v=>T+(hi-v)/(hi-lo)*(H-T-B);
   const mk=(tag,at)=>{const n=document.createElementNS(NS,tag);for(const k in at)n.setAttribute(k,at[k]);svg.appendChild(n);return n};
@@ -2796,6 +2799,7 @@ function ivSigma(host,item){
   if(!meta)meta={name:item.name||item.id,unit:item.unit||'',absolute:false,freq:item.freq||'D'};
   const strip=rateEl('div','iv-sigma');let any=false;
   for(const [h,label] of OBS_H){
+    if(!obsApplies(meta.freq,h))continue;                    // 주기에 맞지 않는 칸은 숨김 (12-02)
     const st=state.obs.series.get(key)?obsStatMeta(key,h,meta):null;
     const cell=rateEl('div','iv-cell'+(st?'':' none'));
     cell.append(rateEl('span','iv-cell-h',label));
@@ -2807,6 +2811,7 @@ function ivSigma(host,item){
     }else cell.append(rateEl('span','iv-cell-z','—'));
     strip.append(cell);
   }
+  strip.style.gridTemplateColumns="repeat("+strip.childElementCount+",minmax(0,1fr))";
   if(any)host.append(strip);
 }
 // obsStat 은 obsMeta 로 성격을 읽는다. 종목·ETF·부동산은 obsMeta 가 없어서 여기서 넘겨준다
@@ -2918,6 +2923,110 @@ function ivPosition(host,item,rows){
   box.append(svg);
   box.append(rateEl('p','iv-pos-text',`하위 ${below.toFixed(0)}% 자리(값의 ${below.toFixed(0)}%가 지금 이하) · 최저 ${ivFmt(mn[1])} (${ivDate(mn[0],true)}) · 평균 ${ivFmt(avg)} (점선) · 최고 ${ivFmt(mx[1])} (${ivDate(mx[0],true)})`));
   host.append(box);
+}
+
+// ===== 남북: 통일부 예산 · 이산가족 연표 (D-관측소-261202-4) =====
+state.korea={year:null,budget:null,acts:null,family:null};
+const eok=v=>{const e=v/1e5;return e>=1e4?`${Math.floor(e/1e4).toLocaleString('ko-KR')}조 ${Math.round(e%1e4).toLocaleString('ko-KR')}억`:`${Math.round(e).toLocaleString('ko-KR')}억`};   // 천원 → 억·조
+async function renderKoreaExtras(){
+  const K=state.korea;
+  const [budget,family]=await Promise.all([K.budget??rmapGet('./data/unikor/fiscal_unikorea.json'),K.family??rmapGet('./data/unikor/mou_families_year.json')]);
+  if(state.cat!==KOREA_CAT)return;
+  K.budget=budget;K.family=family;
+  koreaBudget();koreaFamily();
+}
+function koreaBudget(){
+  const K=state.korea,box=id('korea-budget-chart'),note=id('korea-budget-note');if(!box)return;
+  const Y=K.budget?.years;box.replaceChildren();
+  if(!Y){box.append(rateEl('p','rmap-note','통일부 예산 자료를 불러오지 못했습니다.'));return}
+  const rows=Object.keys(Y).sort().map(y=>{const a=Y[y],g=a['일반회계']||{},f=a['남북협력기금']||{},s=a['합계']||{};
+    const fin=Number(s.final)||0;return {y:Number(y),gen:Number(g.final)||0,fund:Number(f.final)||0,fin,gov:Number(s.gov)||0,govOnly:!fin,genG:Number(g.gov)||0,fundG:Number(f.gov)||0}});
+  const last=rows.filter(r=>!r.govOnly).at(-1);if(!K.year)K.year=last?.y||rows.at(-1).y;
+  const W=Math.max(320,Math.min(980,box.clientWidth||640)),mob=W<520,H=220,l=mob?40:52,r=W-8,t=14,b=H-22;
+  const max=Math.max(...rows.map(x=>Math.max(x.fin,x.gov)))*1.08,bw=(r-l)/rows.length,Yv=v=>b-v/max*(b-t);
+  const svg=obsSvg(W,H,'통일부 예산: 해마다 일반회계와 남북협력기금(확정), 점은 정부안');
+  for(let k=0;k<=4;k++){const v=max*k/4;obsMk(svg,'line',{x1:l,x2:r,y1:Yv(v),y2:Yv(v),stroke:'#eef0f3'});obsMk(svg,'text',{x:l-4,y:Yv(v)+4,class:'obs-ax','text-anchor':'end'},(v/1e9).toFixed(1)+'조')}   // 천원 → 조원
+  const defs=obsMk(svg,'defs',{});const pat=obsMk(defs,'pattern',{id:'korea-hatch',width:6,height:6,patternUnits:'userSpaceOnUse',patternTransform:'rotate(45)'});obsMk(pat,'rect',{width:3,height:6,fill:'#9fb3c8'});
+  rows.forEach((x,i)=>{const bx=l+i*bw+bw*0.15,w=bw*0.7,on=x.y===K.year,g=obsMk(svg,'g',{class:'fiscal-bar',opacity:on?1:0.8});
+    if(x.govOnly){obsMk(g,'rect',{x:bx,y:Yv(x.gov),width:w,height:b-Yv(x.gov),fill:'url(#korea-hatch)',stroke:'#9fb3c8'})}
+    else{obsMk(g,'rect',{x:bx,y:Yv(x.gen),width:w,height:b-Yv(x.gen),fill:on?'#0f2742':'#5b7290'});
+      obsMk(g,'rect',{x:bx,y:Yv(x.gen+x.fund),width:w,height:Yv(x.gen)-Yv(x.gen+x.fund),fill:on?'#0f766e':'#7fb8ad'})}
+    if(x.gov)obsMk(g,'circle',{cx:bx+w/2,cy:Yv(x.gov),r:on?4:3,fill:'#fff',stroke:'#e8590c','stroke-width':1.6});
+    if(on)obsMk(g,'rect',{x:bx-1.5,y:Yv(Math.max(x.fin,x.gov))-6,width:w+3,height:b-Yv(Math.max(x.fin,x.gov))+6,fill:'none',stroke:'#0f2742','stroke-width':1.2});
+    if(i%Math.ceil(rows.length/(mob?5:11))===0||on)obsMk(svg,'text',{x:bx+w/2,y:H-6,class:'obs-ax'+(on?' on':'')},String(x.y).slice(2)+'년');
+    obsMk(g,'title',{},x.govOnly?`${x.y}년 정부안 ${eok(x.gov)} (확정 전)`:`${x.y}년 확정 ${eok(x.fin)} = 일반회계 ${eok(x.gen)} + 남북협력기금 ${eok(x.fund)} · 정부안 ${eok(x.gov)} (${x.fin-x.gov>=0?'+':'−'}${eok(Math.abs(x.fin-x.gov))})`);
+    g.addEventListener('click',()=>{K.year=x.y;koreaBudget()});
+  });
+  box.append(svg);
+  const key=rateEl('div','obs-key');key.append(rateEl('span','korea-key-gen','일반회계'),rateEl('span','korea-key-fund','남북협력기금'),rateEl('span','korea-key-gov','정부안 합계(점)'),rateEl('span','korea-key-hatch','정부안만 있는 해(빗금)'));box.append(key);
+  const sel=rows.find(x=>x.y===K.year);
+  if(note&&sel)note.textContent=sel.govOnly?`${sel.y}년: 정부안 ${eok(sel.gov)} (국회 확정 전). 막대를 누르면 그해 세부사업이 나옵니다.`
+    :`${sel.y}년 확정 ${eok(sel.fin)} (일반회계 ${eok(sel.gen)} · 남북협력기금 ${eok(sel.fund)}) · 정부안 ${eok(sel.gov)}에서 ${sel.fin-sel.gov>=0?'+':'−'}${eok(Math.abs(sel.fin-sel.gov))}. 막대를 누르면 그해 세부사업이 나옵니다. 자료: 열린재정(통일부 소관, 천원 단위를 억·조로).`;
+  koreaActs();
+}
+async function koreaActs(){
+  const K=state.korea,box=id('korea-budget-detail');if(!box)return;
+  if(!K.acts){box.textContent='세부사업을 불러오는 중…';K.acts=await requestCSV('./data/unikor/export/fiscal_unikorea_year_account_activity.csv').catch(()=>[]);if(state.cat!==KOREA_CAT)return}
+  const rows=K.acts.filter(r=>Number(r.year)===K.year);box.replaceChildren();
+  if(!rows.length){box.append(rateEl('p','rmap-note',`${K.year}년 세부사업 자료가 없습니다.`));return}
+  const val=r=>numOf(r.final_thousand_krw)||numOf(r.gov_proposal_thousand_krw)||0;
+  const inner=r=>/기금간거래|예수|여유자금/.test(r.program||'');
+  const acts=new Map();let innerSum=0;
+  for(const r of rows){const v=val(r);if(inner(r)){innerSum+=v;continue}const k=r.detail_activity||r.unit_activity||r.program;const o=acts.get(k)||{name:k,prog:r.program,acct:r.account,v:0};o.v+=v;acts.set(k,o)}
+  const top=[...acts.values()].sort((a,b)=>b.v-a.v).slice(0,10),mx=Math.max(innerSum,...top.map(a=>a.v))||1;
+  const list=rateEl('div','korea-acts');list.append(rateEl('h4',null,`${K.year}년 세부사업 큰 순 10개`+(rows.some(r=>numOf(r.final_thousand_krw))?' (확정)':' (정부안)')));
+  const bar=(name,sub,v,cls)=>{const row=rateEl('div','korea-act'+(cls?' '+cls:''));const fill=rateEl('span','korea-act-bar');fill.style.width=(v/mx*100).toFixed(1)+'%';
+    row.append(rateEl('span','korea-act-name',name),rateEl('span','korea-act-v',eok(v)),fill);row.title=sub;return row};
+  for(const a of top)list.append(bar(a.name,`${a.acct} · ${a.prog}`,a.v));
+  if(innerSum)list.append(bar('기금 간 거래(예수금 상환 등)','공공자금관리기금 예수원금·이자 상환 등 — 사업비가 아님',innerSum,'inner'));
+  box.append(list);
+}
+function koreaFamily(){
+  const K=state.korea,box=id('korea-family-chart');if(!box)return;box.replaceChildren();
+  const Y=K.family?.years;if(!Y){box.append(rateEl('p','rmap-note','이산가족 연표 자료를 불러오지 못했습니다.'));return}
+  const ys=Object.keys(Y).map(Number).sort((a,b)=>a-b),y0=ys[0],y1=ys.at(-1),all=[];for(let y=y0;y<=y1;y++)all.push([y,Number(Y[y])||0]);
+  const W=Math.max(320,Math.min(980,box.clientWidth||640)),mob=W<520,H=180,l=34,r=W-8,t=16,b=H-22,max=Math.max(...all.map(a=>a[1]))*1.12||1,bw=(r-l)/all.length,Yv=v=>b-v/max*(b-t);
+  const svg=obsSvg(W,H,'이산가족 연표: 해마다 기록된 일의 수');
+  for(let k=0;k<=3;k++){const v=max*k/3;obsMk(svg,'line',{x1:l,x2:r,y1:Yv(v),y2:Yv(v),stroke:'#eef0f3'});obsMk(svg,'text',{x:l-4,y:Yv(v)+4,class:'obs-ax','text-anchor':'end'},Math.round(v))}
+  const peaks=new Set([...all].sort((a,b)=>b[1]-a[1]).slice(0,mob?3:5).map(a=>a[0]));
+  all.forEach(([y,v],i)=>{const x=l+i*bw;if(v){const rc=obsMk(svg,'rect',{x:x+bw*0.1,y:Yv(v),width:Math.max(1,bw*0.8),height:b-Yv(v),fill:peaks.has(y)?'#0f766e':'#9fb3c8'});obsMk(rc,'title',{},`${y}년 ${v}건`)}
+    if(peaks.has(y))obsMk(svg,'text',{x:x+bw/2,y:Yv(v)-4,class:'oil-lab','text-anchor':'middle'},`${y} · ${v}`);
+    if(y%10===0)obsMk(svg,'text',{x:x+bw/2,y:H-6,class:'obs-ax'},String(y))});
+  box.append(svg);
+}
+
+// ===== 경제 지표 화면의 작은 줄 (D-관측소-261202-5) =====
+const MINI_H={D:1,W:7,M:30,Q:365,A:365};
+function miniRow(btn,item,q){
+  btn.classList.add('mini');
+  const name=rateEl('span','mini-name',item.name||item.title);name.append(rateEl('small',null,' · '+(state[item.kind]?.items?.[item.id]?.freq_name||'')));
+  const val=rateEl('span','mini-val',(q.valueFormat||prettyRate)(q.value));if(item.unit&&!/^\d/.test(item.unit))val.append(rateEl('small',null,' '+item.unit));
+  const fmt=q.format||pct,chg=rateEl('span','mini-chg');chg.append(rateEl('small',null,'직전 '),rateEl('b',signClass(q.d1),fmt(q.d1)));
+  const spark=rateEl('span','mini-spark');const sig=rateEl('span','mini-sig','·');
+  btn.dataset.miniKey=item.kind+':'+item.id;btn.append(name,val,chg,spark,sig);
+}
+function miniPaint(grid){
+  for(const btn of grid.querySelectorAll('.currency-tile.mini')){
+    const key=btn.dataset.miniKey,[kind,id]=key.split(':'),rows=state.obs.series.get(key);
+    if(rows===undefined)continue;
+    const spark=btn.querySelector('.mini-spark'),sig=btn.querySelector('.mini-sig');
+    if(!rows?.length){spark.textContent='';sig.textContent='';continue}
+    const lastT=obsT(rows.at(-1)[0]),pts=rows.filter(r=>obsT(r[0])>=lastT-366*OBS_DAY);
+    if(pts.length>1){const vs=pts.map(r=>r[1]),a=Math.min(...vs),z=Math.max(...vs),s=obsSvg(90,24,'최근 1년');
+      obsMk(s,'path',{d:pts.map((r,i)=>(i?'L':'M')+(1+i/(pts.length-1)*88).toFixed(1)+','+(22-(z>a?(r[1]-a)/(z-a):0.5)*20).toFixed(1)).join(''),fill:'none',stroke:'#0f2742','stroke-width':1.3});
+      spark.replaceChildren(s)}
+    const meta=obsMeta(kind,id),h=MINI_H[meta?.freq||'D']||30,st=obsStat(key,h);
+    if(st){const a=Math.abs(st.z);sig.textContent=obsZ(st.z);sig.title=`${OBS_H.find(x=>x[0]===h)[1]} 변화 ${obsFmt(meta,st.chg)} · 평소 대비 ${obsZ(st.z)}`;
+      sig.style.background=obsMix('#eef0f3',st.z>=0?'#d03b3b':'#2563c9',Math.min(0.9,a/2.5));sig.style.color=a>1.6?'#fff':'#101828'}
+    else{sig.textContent='—';sig.style.background='';sig.title='평소 변동을 견줄 자료가 부족합니다'}
+  }
+}
+function miniFill(grid,items){
+  const keys=items.filter(i=>MACRO.includes(i.kind)).map(i=>i.kind+':'+i.id);
+  miniPaint(grid);
+  const need=keys.filter(k=>!state.obs.series.has(k));if(!need.length)return;
+  const cat=state.cat;
+  obsLoad(need).then(()=>{if(state.cat===cat&&grid.isConnected)miniPaint(grid)});
 }
 
 async function refresh(){
@@ -4222,7 +4331,7 @@ function publicTrend(container, title, unit, series, dates, freq, opts={}){
     return;
   }
   const formatAxis=value=>new Intl.NumberFormat('ko-KR',{notation:'compact',maximumFractionDigits:1}).format(value);
-  const chart=incSvg(series,labels,freq,container.clientWidth||640,PUBLIC_TREND_COLORS,{dates,formatAxis,height:opts.height,formatDate:freq==='M'?date=>date.slice(0,4)+'.'+date.slice(4):null});
+  const chart=incSvg(series,labels,freq,container.clientWidth||640,PUBLIC_TREND_COLORS,{dates,formatAxis,floor0:true,height:opts.height,formatDate:freq==='M'?date=>date.slice(0,4)+'.'+date.slice(4):null});
   chart.setAttribute('role','img');
   chart.setAttribute('aria-label',title+' ('+unit+')');
   if(opts.legend===false){container.replaceChildren(chart);return;}
@@ -4244,6 +4353,7 @@ async function renderKoreaRelations(){
   const dates=years.length?Array.from({length:+years.at(-1)-+years[0]+1},(_,i)=>String(+years[0]+i)): [];
   const rows=key=>dates.map(year=>[year,data.years[year]?.[key]]);
   publicTrend(output,'대북 지원','USD',{'전체 지원':rows('total'),'한국 정부 지원':rows('korea_gov')},dates,'A');
+  renderKoreaExtras();                                       // 통일부 예산·이산가족 연표 (12-02)
 }
 
 async function renderPopulationTrends(path, row, index, isCurrent){
