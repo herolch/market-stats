@@ -2576,7 +2576,7 @@ async function oilLoad(){
 const oilAt=(rows,date)=>{let v=null;for(const [d,x] of rows||[]){if(d<=date)v=x;else break}return v};
 const oilBack=(rows,days)=>{if(!rows?.length)return null;const t=obsT(rows.at(-1)[0])-days*OBS_DAY;let v=null;for(const [d,x] of rows){if(obsT(d)<=t)v=x;else break}return v};
 const won=v=>Math.round(v).toLocaleString('ko-KR');
-const signWon=v=>(v>0?'+':v<0?'−':'±')+Math.abs(Math.round(v)).toLocaleString('ko-KR')+'원';
+const signWon=v=>{const r=Math.round(v);return (r>0?'+':r<0?'−':'±')+Math.abs(r).toLocaleString('ko-KR')+'원'};
 async function renderOil(){
   const box=id('oil-section'),O=state.oil;
   if(!O.data){box.replaceChildren(rateEl('p','rmap-note','유가 자료를 불러오는 중…'));await oilLoad();if(state.cat!==OIL_CAT)return}
