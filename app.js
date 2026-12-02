@@ -2314,11 +2314,29 @@ function obsCrossLanes(){
   }
   return lanes;
 }
+// 점·카드·안내 글을 누르면 그 품목 화면으로 (D-관측소-261202-1): 화면마다 고르는 방식이 달라 종류별로 연다
 function obsOpen(p){
-  if(p.kind==='stock'){state.sel={kind:'stock',id:p.id};selectCategory(SMAP_CAT);return}
-  const cat=p.kind==='etf'?ETF_CAT:p.kind==='fx'?FX_CAT:catOfSel(p.kind,p.id);
+  const toChart=()=>{const box=id('combo-section');if(box&&!box.hidden)box.scrollIntoView({behavior:'smooth',block:'start'})};
+  if(p.kind==='stock'){
+    selectCategory(SMAP_CAT);
+    if((state.fsc?.stock_detail||[]).includes(p.id)){selectItem(stockItem(p.id));toChart()}
+    else showNotice('이 종목은 일별 그래프를 아직 만들지 않았습니다. 주식 지도에서 위치를 확인할 수 있습니다.');
+    return;
+  }
+  if(p.kind==='etf'){state.sel={kind:'etf',id:p.id};selectCategory(ETF_CAT);selectItem(etfItem(p.id));toChart();return}
+  if(p.kind==='fx'){const f=fxLookup[p.id];selectCategory(FX_CAT);if(f){selectItem(fxItem(f));toChart()}return}
+  if(p.kind==='pop'){state.pmap.path=/^pop_\d\d$/.test(p.id)?[p.id.slice(4)]:[];selectCategory(PMAP_CAT);window.scrollTo({top:0,behavior:'smooth'});return}
+  const m=state[p.kind]?.items?.[p.id];if(!m)return;
+  const cat=catOfSel(p.kind,p.id);
+  if(isFood(cat)){state.food.selected[cat]=p.id;selectCategory(cat);window.scrollTo({top:0,behavior:'smooth'});return}
+  if(cat===PRODUCT_CAT){                                     // 예금은행 평균 금리: 금융상품 화면을 같은 상품 종류로 연다(평균 계열 그래프는 그 화면에 없음)
+    const type={bank_dep_time:'dep',bank_dep_installment:'sav',bank_loan_mort:'mort',bank_loan_rent:'rent',bank_loan_credit:'credit'}[p.id]
+      ||(/_(dep|sav)(?:6|12|24)_/.exec(p.id)?.[1])||(/loan/.test(p.id)?'mort':'dep');
+    state.rates.kind=type;selectCategory(cat);window.scrollTo({top:0,behavior:'smooth'});return;
+  }
   selectCategory(cat);
-  const it=itemsOf(cat).find(i=>i.kind===p.kind&&i.id===p.id);if(it)selectItem(it);
+  selectItem(macroItem(p.kind,p.id,m));                    // 금리 화면은 selectItem 이 그 계열을 고른다
+  if(cat===RATE_CAT||cat===PRODUCT_CAT)window.scrollTo({top:0,behavior:'smooth'});else toChart();
 }
 function obsCell(s,h){                                       // 나침반 칸 하나: 분야 s · 지평 h
   const pts=obsItems(s).map(([k,id])=>obsStat(k+':'+id,h)).filter(Boolean);
@@ -2336,7 +2354,8 @@ function obsCompass(wrap){
   const show=(s,h,cell)=>{info.replaceChildren(rateEl('strong',null,`${s.label} · ${OBS_H.find(x=>x[0]===h)[1]}`));
     if(!cell){info.append(rateEl('span',null,' · 이 기간에 볼 자료가 없습니다.'));return}
     info.append(rateEl('span',null,` · 평균 ${cell.mean.toFixed(1)}σ`+(cell.big?` · 2σ 넘음 ${cell.big}개`:'')));
-    for(const p of cell.pts.slice(0,3))info.append(rateEl('span','obs-info-row',`${p.meta.name} ${obsFmt(p.meta,p.chg)} (${obsZ(p.z)})`));};
+    for(const p of cell.pts.slice(0,3)){const row=rateEl('button','obs-info-row',`${p.meta.name} ${obsFmt(p.meta,p.chg)} (${obsZ(p.z)})`);
+      row.type='button';row.addEventListener('click',()=>obsOpen(p));info.append(row)}};
   OBS_SPOKES.forEach((s,i)=>{
     const a0=angOf(i),a1=angOf(i+1),P=(r,a)=>[cx+r*Math.cos(a),cy+r*Math.sin(a)];
     OBS_H.forEach(([h],k)=>{
