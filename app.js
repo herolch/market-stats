@@ -122,7 +122,7 @@ function signClass(v){
 
 // 큰 자료(부동산 가격 분포·검색용 단지 목록)는 gzip 으로 압축해 게시한다 (2026-11-27, 게시 용량 줄이기).
 // <파일>.json.gz 를 받아 브라우저에서 푼다. 없거나 풀 수 없으면 압축 안 한 파일을 받는다.
-const GZ_PATH=/\/data\/realty\/dist\/(?!index\.json$).+\.json$|\/data\/search\/places\.json$/;
+const GZ_PATH=/\/data\/realty\/dist\/(?!index\.json$).+\.json$|\/data\/realty\/(apt|rh|sh|offi|land)\/[^/]+\.json$|\/data\/search\/places\.json$/;
 async function requestGz(path){
   const res=await fetch(path+'.gz?v='+Date.now(),{cache:'no-store'});
   if(!res.ok)throw new Error(`HTTP ${res.status}`);
@@ -131,8 +131,8 @@ async function requestGz(path){
   const out=new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip')));
   return JSON.parse(await out.text());
 }
-// 이 PC 시험 서버(localhost)에서는 OneDrive data\publish 를 /_data/ 로 읽는다.
-const DATA_BASE = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? '/_data/' : 'https://herolch.github.io/market-stats-data/data/';
+// 시험 서버(localhost)는 /data/ 에 OneDrive data\site(없으면 data\publish)를 보여 준다 (H-039).
+const DATA_BASE = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? '/data/' : 'https://herolch.github.io/market-stats-data/data/';
 async function requestJSON(path) {
   const url = path.startsWith('./data/') ? DATA_BASE + path.slice('./data/'.length) : path;
   if(GZ_PATH.test(url)&&typeof DecompressionStream!=='undefined'){try{return await requestGz(url)}catch(e){}}
@@ -718,7 +718,7 @@ function renderTiles(){
     :state.cat===ETF_CAT
     ?'☆를 눌러 관심 ETF를 고릅니다(이 브라우저에만 저장). 고르기 전에는 시가총액 상위 4개를 보입니다. 값은 일별 종가입니다.'
     :isRealtyCat(state.cat)
-    ?`국토교통부 실거래가의 월별 요약입니다. 계약 뒤 30일 안에 신고하므로 최근 두 달은 건수가 덜 찼습니다. 그래서 칸의 값은 ${state.realty?.settled_month||'두 달 전'} 기준입니다. ㎡당 값은 거래별 (가격 ÷ 면적)의 중앙값이고, 해제된 거래(토지는 지분 거래도)는 뺍니다. 시도 칸을 누르면 그 안의 시군구가 나옵니다. 가격 범위는 거래의 가운데 절반(하위 25%~상위 25%), 전국 대비는 전국 ㎡당 중위값을 100으로 본 값, 10년 중 위치는 그 전국 대비 값이 최근 10년 중 어디쯤인지, 전세가율은 ㎡당 전세 ÷ ㎡당 매매, 거래량 수준은 최근 12개월 거래가 그 전 5년 평균의 몇 배(평균=100)인지입니다. 표본이 적으면 비워 둡니다.`
+    ?`국토교통부 실거래가의 월별 요약입니다. 계약 뒤 30일 안에 신고하므로 최근 두 달은 건수가 덜 찼습니다. 그래서 칸의 값은 ${state.realty?.settled_month||'두 달 전'} 기준입니다. ㎡당 값은 거래별 (가격 ÷ 면적)의 중앙값이고, 해제된 거래(토지는 지분 거래도)는 뺍니다. 작년보다 앞 해의 거래 점은 가격 2%·면적 5㎡ 구간으로 묶어 올려서, 점의 가격·면적은 구간 가운데 값이고 계약일·층은 없습니다(건수는 정확). 시도 칸을 누르면 그 안의 시군구가 나옵니다. 가격 범위는 거래의 가운데 절반(하위 25%~상위 25%), 전국 대비는 전국 ㎡당 중위값을 100으로 본 값, 10년 중 위치는 그 전국 대비 값이 최근 10년 중 어디쯤인지, 전세가율은 ㎡당 전세 ÷ ㎡당 매매, 거래량 수준은 최근 12개월 거래가 그 전 5년 평균의 몇 배(평균=100)인지입니다. 표본이 적으면 비워 둡니다.`
     :state.cat==='macro:한국 무역'
     ?MACRO_DESC+` 한국은행 지표(수출입·경상수지 등) 뒤에 관세청 첨단산업 수출입이 이어집니다. 첨단산업 칸은 관세청 품목별·국가별 수출입실적(모든 나라·모든 품목)을 HS 품목번호로 묶어 더한 월간 값입니다(단위 억 달러). 반도체는 HS 8541·8542(태양전지 제외), 반도체 제조장비 8486, 디스플레이 8524·9013.80·9013.90, 이차전지 8507.60, 전기차 8703.80, 의약품·바이오 3002·3004, 컴퓨터 8471, 통신기기 8517, 산업용 로봇 8479.50, 항공기·드론·부품 8802·8803·8806·8807, 의료기기 9018·9019·9021·9022입니다. HS 개정(2007·2012·2017·2022)으로 번호가 바뀐 품목은 오래된 구간이 작게 잡힐 수 있습니다(디스플레이·전기차 등). 수출·수입 합계는 모든 나라를 다 받은 해만 보입니다${state.customs?.complete_years?.length?` (현재 ${state.customs.complete_years[0]}~${state.customs.complete_years.at(-1)}년)`:''}.`
     :state.cat.startsWith('macro:')
@@ -2481,7 +2481,7 @@ function obsLines(wrap,h){
   const spokes=OBS_SPOKES.filter(s=>!O.spoke||s.key===O.spoke||(O.spoke==='stocks'||O.spoke==='etf')&&s.key==='stock');
   const grid=rateEl('div','obs-lines');
   for(const s of spokes){
-    let lines=obsItems(s).map(([k,id])=>{const key=k+':'+id,S=O.series.has(key)?obsPrep(key):null,meta=obsMeta(k,id);
+    let lines=obsItems(s).map(([k,id])=>{const key=k+':'+id,S=O.series.has(key)?obsPrep(key):(O.preS?.get(key)||null),meta=obsMeta(k,id);
       if(!S||!meta)return null;
       if(obsToday()-S.ts.at(-1)>(OBS_STALE[meta.freq]||100)*OBS_DAY)return null;
       let rows=h>=30&&(meta.freq==='D'||meta.freq==='W')?obsMonthly(S):S.ts.map((t,i)=>[t,S.vs[i]]);
@@ -2528,10 +2528,29 @@ function obsLines(wrap,h){
   if(!grid.childElementCount)grid.append(rateEl('p','obs-note','이 기간에 그릴 자료가 아직 없습니다.'));
   wrap.append(grid);
 }
+// 미리 계산한 관측 보고(data/obs/report.json, 하루 한 번 build_site.py 가 만듦). 이틀 넘게 묵었거나 없으면 화면에서 계산
+function obsPreUse(d){
+  const O=state.obs;if(!d?.stat||obsToday()-Date.parse(d.today+'T00:00:00Z')>2*OBS_DAY)return false;
+  O.preRaw=d;O.preS=new Map();
+  for(const [key,L] of Object.entries(d.lines||{})){let t=L.d0;const days=[t,...L.dd.map(x=>t+=x)],ts=days.map(x=>x*OBS_DAY);
+    O.preS.set(key,{ts,vs:L.v,dates:ts.map(x=>new Date(x).toISOString().slice(0,10))})}
+  return obsPreApply(new Set());
+}
+function obsPreApply(have){                                   // 요약 파일이 늦게 오면 그릴 때마다 아직 못 쓴 항목을 채움
+  const O=state.obs,d=O.preRaw;if(!d)return have;
+  for(const [key,byH] of Object.entries(d.stat)){if(have.has(key)||O.series.has(key))continue;
+    const [kind,id]=key.split(':'),meta=obsMeta(kind,id);if(!meta)continue;
+    for(const [h,a] of Object.entries(byH))O.stat.set(key+'|'+h,a?{key,kind,id,meta,chg:a[0],z:a[1],sd:a[2],date:a[3],value:a[4]}:null);
+    have.add(key)}
+  return have;
+}
 function renderObservatory(){
   const box=id('home-changes');if(!box)return;box.hidden=false;
   const O=state.obs,h=O.h,keys=obsKeys(h);
-  const missing=keys.filter(k=>!O.series.has(k));
+  if(O.pre===undefined){O.pre=null;requestJSON('./data/obs/report.json').then(d=>{O.pre=obsPreUse(d)}).catch(()=>{O.pre=false}).finally(()=>{if(state.cat===HOME_CAT)renderObservatory()});return}
+  if(O.pre===null)return;
+  if(O.pre)obsPreApply(O.pre);
+  const missing=keys.filter(k=>!O.series.has(k)&&!(O.pre&&O.pre.has(k)));
   if(missing.length&&!O.busy){O.busy=true;obsLoad(keys).finally(()=>{O.busy=false;if(state.cat===HOME_CAT)renderObservatory()})}
   if(O.sectors===undefined){O.sectors=null;requestJSON('./data/dart/sectors.json').then(d=>{O.sectors=d||false}).catch(()=>{O.sectors=false}).finally(()=>{if(state.cat===HOME_CAT)renderObservatory()})}
   if(h===1&&O.stocks===undefined){O.stocks=null;requestJSON('./data/fsc/stock_latest.json').then(d=>{O.stocks=d||false}).catch(()=>{O.stocks=false}).finally(()=>{if(state.cat===HOME_CAT)renderObservatory()})}
@@ -3198,6 +3217,10 @@ async function loadItem(item){
     if(item.kind==='realty'){
       // 월별 요약에서 고른 지표만 꺼내 그래프 형식([날짜, 값])으로 바꾼다. 신고가 덜 찬 최근 두 달은 뺀다.
       const lim=state.realty?.settled_month||'9999-99';
+      if(data.mcol&&!data.monthly){                    // 화면용 판(H-039): 첫 달 + 값 배열 → [달, 값]
+        const [y0,m0]=data.ym0.split('-').map(Number),ym=i=>{const t=y0*12+m0-1+i;return `${Math.floor(t/12)}-${String(t%12+1).padStart(2,'0')}`};
+        data.monthly=Object.fromEntries(Object.entries(data.mcol).map(([k,v])=>[k,v.map((x,i)=>[ym(i),x])]));
+      }
       data.daily=(data.monthly?.[realtyMetric(item.type)[0]]||[]).filter(r=>r[1]!==null&&r[0]<=lim).map(r=>[r[0]+'-01',r[1]]);
     }
     state.data=data;
@@ -3728,9 +3751,20 @@ function squarify(items,x,y,w,h){
   }
   return out;
 }
+// 거래 점 파일 (H-039): 옛 해는 (단지, 달, 가격 구간, 면적 구간)별 건수(v:2)로 올라온다. 시군구 이름 파일(names.json)과 합쳐 점으로 펼친다.
+// 건수는 정확, 가격은 구간 가운데 값(2% 구간이면 ±1%), 면적은 구간 값. 일·층·거래 유형은 없다.
+async function rmapDist(kind,sgg,y){
+  const path=`./data/realty/dist/${kind}/${sgg}/${y}.json`,f=await rmapGet(path);
+  if(f?.v!==2)return f;
+  const c=state.rmap.cache,key='v2:'+path;if(c.has(key))return c.get(key);
+  const nm=await rmapGet(`./data/realty/dist/${kind}/${sgg}/names.json`);if(!nm)return null;
+  const k=[],m=[],p=[],a=[];
+  for(let i=0;i<f.n.length;i++){const pv=Math.round(Math.exp(f.b[i]*f.w)),av=f.ab[i]*f.aw;for(let j=0;j<f.n[i];j++){k.push(f.k[i]);m.push(f.m[i]);p.push(pv);a.push(av)}}
+  const out={d:nm.d,c:nm.c,k,m,p,a,approx:{w:f.w,aw:f.aw}};c.set(key,out);return out;
+}
 async function rmapSggData(sgg,years){
   const k=state.rmap.kind;
-  const files=await Promise.all(years.map(y=>rmapGet(`./data/realty/dist/${k}/${sgg}/${y}.json`)));
+  const files=await Promise.all(years.map(y=>rmapDist(k,sgg,y)));
   return years.map((y,i)=>({year:y,f:files[i]})).filter(x=>x.f);
 }
 // 고른 지역의 해별 ㎡당 가격 목록과, 다음 단계 칸 목록 (칸 크기 = 거래 건수)
@@ -4760,7 +4794,7 @@ async function rmapOpenLong(sgg,dong,name){
   const r=state.rmap;
   const counts=rmapCounts()[sgg]||{};
   const years=Object.keys(counts).filter(y=>counts[y]).sort();
-  const files=await Promise.all(years.map(y=>rmapGet(`./data/realty/dist/${r.kind}/${sgg}/${y}.json`)));
+  const files=await Promise.all(years.map(y=>rmapDist(r.kind,sgg,y)));
   const pts=[];
   files.forEach((f,i)=>{
     if(!f||!f.a)return;
@@ -4782,7 +4816,7 @@ async function rmapOpenLong(sgg,dong,name){
 }
 async function rmapOpenFromDot(d){
   const [sgg,k]=d.ref;
-  const f=await rmapGet(`./data/realty/dist/${state.rmap.kind}/${sgg}/${d.year}.json`);
+  const f=await rmapDist(state.rmap.kind,sgg,d.year);
   const c=f?.c?.[k];if(!c)return;
   const sido=sgg.slice(0,2),dong=f.d[c[1]];
   state.rmap.path=[sido,sgg,dong,c[0]];                  // 왼쪽 칸도 그 단지로 내려간다
