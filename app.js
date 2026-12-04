@@ -34,7 +34,9 @@ const MACRO = ['ecos','fsc','fred','worldbank','china','pop','customs','deposit'
    // bond(채권 발행)는 자료가 2019년에서 끝나 숨김 (2026-11-26)   // 경제 지표 묶음 (한국은행, FRED, 중국, 주민등록 인구, 관세청 수출입)
 const MACRO_GROUP = {ecos:'kr',fsc:'fin',fred:'us',worldbank:'intl',china:'cn',pop:'pop',customs:'kr',bond:'fin',deposit:'fin',krx:'kr',finlife:'fin',kamis:'price'};
 // 지표 묶음 이름 바꾸기: 관세청 첨단산업 수출입은 한국 경제 → 무역 칸에 함께 둔다
-const GROUP_ALIAS = {'한국 첨단산업':'한국 무역','한국 예적금 금리':'예금·대출 금리'};   // 예적금 → 예금·대출 금리 (2026-11-27)
+const GROUP_ALIAS = {'한국 첨단산업':'한국 무역','한국 예적금 금리':'예금·대출 금리',   // 예적금 → 예금·대출 금리 (2026-11-27)
+  // 항목이 1~3개뿐인 물가·통화 중분류를 나라마다 하나로 (12-04)
+  '한국 물가':'한국 물가·통화','한국 통화':'한국 물가·통화','미국 물가':'미국 물가·통화','미국 통화':'미국 물가·통화','중국 물가':'중국 물가·통화','중국 통화':'중국 물가·통화'};
 const macroGroup = m => GROUP_ALIAS[m?.group]||m?.group||'기타';
 // 범주 이름 바꾸기 (id 는 그대로, 보이는 이름만)
 const CAT_LABEL = {'지수':'주가지수'};
@@ -129,7 +131,8 @@ async function requestGz(path){
   const out=new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip')));
   return JSON.parse(await out.text());
 }
-const DATA_BASE = 'https://herolch.github.io/market-stats-data/data/';
+// 이 PC 시험 서버(localhost)에서는 OneDrive data\publish 를 /_data/ 로 읽는다.
+const DATA_BASE = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? '/_data/' : 'https://herolch.github.io/market-stats-data/data/';
 async function requestJSON(path) {
   const url = path.startsWith('./data/') ? DATA_BASE + path.slice('./data/'.length) : path;
   if(GZ_PATH.test(url)&&typeof DecompressionStream!=='undefined'){try{return await requestGz(url)}catch(e){}}
@@ -216,6 +219,7 @@ function categories(){
   add({id:POP_MOVE_CAT,label:'인구 이동',group:'pop'});
   add({id:OIL_CAT,label:'유가',group:'price'});                 // 오피넷 (D-관측소-261202-2)
   add({id:FISCAL_CAT,label:'재정',group:'kr'});               // 열린재정
+  add({id:GDELT_CAT,label:'양국 관계',group:'intl'});         // GDELT (12-04)
   for(const kind of MACRO){
     for(const m of Object.values(state[kind]?.items||{})){
       const name=macroGroup(m);
@@ -593,25 +597,25 @@ function renderTiles(){
   const food=isFood(state.cat);
   id('food-section').hidden=!food;
   if(food){
-    for(const section of ['rmap-section','pmap-section','combo-section','hub-section','smap-section','inc-section','rate-section','tmap-section','korea-section','pop-age-section','oil-section','fiscal-section'])id(section).hidden=true;
+    for(const section of ['rmap-section','pmap-section','combo-section','hub-section','smap-section','inc-section','rate-section','tmap-section','korea-section','pop-age-section','oil-section','fiscal-section','gdelt-section'])id(section).hidden=true;
     document.querySelector('.target-panel').hidden=true;id('currency-grid').hidden=true;
     renderMetricBar();id('list-more').hidden=true;id('list-unit').hidden=true;
     id('list-title').textContent='생활 물가 · '+state.cat.slice(FOOD_PREFIX.length);
     id('list-desc').textContent='';
     renderFood();return;
   }
-  const relations=state.cat===KOREA_CAT, ages=state.cat===POP_AGE_CAT, oil=state.cat===OIL_CAT, fiscal=state.cat===FISCAL_CAT;
-  id('oil-section').hidden=!oil;id('fiscal-section').hidden=!fiscal;
+  const relations=state.cat===KOREA_CAT, ages=state.cat===POP_AGE_CAT, oil=state.cat===OIL_CAT, fiscal=state.cat===FISCAL_CAT, rel=state.cat===GDELT_CAT;
+  id('oil-section').hidden=!oil;id('fiscal-section').hidden=!fiscal;id('gdelt-section').hidden=!rel;
   id('korea-section').hidden=!relations;
   id('pop-age-section').hidden=!ages;
-  if(relations||ages||moves||oil||fiscal){
+  if(relations||ages||moves||oil||fiscal||rel){
     for(const section of ['rmap-section','pmap-section','combo-section','hub-section','smap-section','inc-section','rate-section','tmap-section'])id(section).hidden=true;
     document.querySelector('.target-panel').hidden=true;
     id('currency-grid').hidden=true;
     renderMetricBar();id('list-more').hidden=true;id('list-unit').hidden=true;
-    id('list-title').textContent=relations?'한국 경제 · 남북':oil?'생활 물가 · 유가':fiscal?'한국 경제 · 재정':'인구 동향 · '+(ages?'인구 구조':'인구 이동');
+    id('list-title').textContent=relations?'한국 경제 · 남북':oil?'생활 물가 · 유가':fiscal?'한국 경제 · 재정':rel?'국제 경제 · 양국 관계':'인구 동향 · '+(ages?'인구 구조':'인구 이동');
     id('list-desc').textContent='';
-    if(relations)renderKoreaRelations();else if(ages)renderPopAge();else if(oil)renderOil();else if(fiscal)renderFiscal();
+    if(relations)renderKoreaRelations();else if(ages)renderPopAge();else if(oil)renderOil();else if(fiscal)renderFiscal();else if(rel)renderGdelt();
     return;
   }
   id('tmap-section').hidden=!tm;
@@ -2312,6 +2316,15 @@ function obsCross(list){
   const med=rs[rs.length>>1],dev=rs.map(r=>Math.abs(r-med)).sort((a,b)=>a-b),mad=dev[dev.length>>1]*1.4826||1;
   return list.filter(x=>Number.isFinite(x.r)).map(x=>({...x,chg:x.r,z:(x.r-med)/mad,cross:true}));
 }
+// 업종 줄 (12-04): data/dart/sectors.json 의 코스피·코스닥 업종 묶음 수익률을 그날 업종끼리 견준 위치(주식 300 줄과 같은 계산)
+const OBS_SECTOR_P={1:'1d',7:'1w',30:'1m',365:'1y'},OBS_MKT={KOSPI:'코스피',KOSDAQ:'코스닥'};
+function obsSectorLane(h){
+  const O=state.obs,per=OBS_SECTOR_P[h],D=O.sectors;if(!per||!D?.markets)return null;
+  const list=[];
+  for(const mk of Object.keys(OBS_MKT)){const M=D.markets[mk];for(const [g,S] of Object.entries(M?.sectors||{})){const r=S?.r?.[per];if(Number.isFinite(r))list.push({kind:'sector',id:mk+'|'+g,name:`${OBS_MKT[mk]||mk} ${g}`,r,meta:{absolute:false,unit:''}})}}
+  const pts=obsCross(list);
+  return pts.length?{key:'sectors',label:'업종',pts,note:'코스피·코스닥 업종 묶음, 그날 업종끼리 견준 위치'}:null;
+}
 function obsCrossLanes(){
   const lanes=[],O=state.obs;
   if(O.stocks?.rows&&Array.isArray(O.stocks.cols)){
@@ -2337,6 +2350,7 @@ function obsOpen(p){
     else showNotice('이 종목은 일별 그래프를 아직 만들지 않았습니다. 주식 지도에서 위치를 확인할 수 있습니다.');
     return;
   }
+  if(p.kind==='sector'){selectCategory(SMAP_CAT);window.scrollTo({top:0,behavior:'smooth'});return}
   if(p.kind==='etf'){state.sel={kind:'etf',id:p.id};selectCategory(ETF_CAT);selectItem(etfItem(p.id));toChart();return}
   if(p.kind==='fx'){const f=fxLookup[p.id];selectCategory(FX_CAT);if(f){selectItem(fxItem(f));toChart()}return}
   if(p.kind==='opinet'){state.oil.prod=p.id;state.oil.area=null;selectCategory(OIL_CAT);window.scrollTo({top:0,behavior:'smooth'});return}
@@ -2413,6 +2427,7 @@ function obsSwarm(wrap,h){
     const pts=[...new Map(keys.map(k=>[k,obsStat(k,h)])).values()].filter(Boolean);
     if(pts.length)lanes.push({key:s.key,label:s.label,pts});
     if(s.key==='stock'&&h===1)lanes.push(...obsCrossLanes());
+    if(s.key==='stock'){const sl=obsSectorLane(h);if(sl)lanes.push(sl)}
   }
   if(!lanes.length){wrap.append(rateEl('p','obs-note','자료를 불러오는 중입니다.'));return}
   const W=Math.max(320,Math.min(900,wrap.clientWidth||640)),mob=W<520,L=mob?66:84,R=W-14,X=z=>L+(Math.max(-4,Math.min(4,z))+4)/8*(R-L);
@@ -2434,7 +2449,7 @@ function obsSwarm(wrap,h){
     obsMk(svg,'text',{x:X(z),y:H-8,class:'obs-ax'},z?obsZ(z):'0 (평소 범위 ±1σ)')}
   let y=top;
   for(const {lane,placed,half} of layout){
-    const cy=y+half,dim=O.spoke&&O.spoke!==lane.key&&!(O.spoke==='stock'&&(lane.key==='stocks'||lane.key==='etf'));
+    const cy=y+half,dim=O.spoke&&O.spoke!==lane.key&&!(O.spoke==='stock'&&['stocks','etf','sectors'].includes(lane.key));
     obsMk(svg,'line',{x1:L,x2:R,y1:y+half*2+gap/2,y2:y+half*2+gap/2,stroke:'#f2f4f7'});
     const lt=obsMk(svg,'text',{x:4,y:cy+4,class:'obs-lane'+(O.spoke===lane.key?' on':'')},lane.label);
     lt.addEventListener('click',()=>{O.spoke=O.spoke===lane.key?null:lane.key;renderObservatory()});
@@ -2518,6 +2533,7 @@ function renderObservatory(){
   const O=state.obs,h=O.h,keys=obsKeys(h);
   const missing=keys.filter(k=>!O.series.has(k));
   if(missing.length&&!O.busy){O.busy=true;obsLoad(keys).finally(()=>{O.busy=false;if(state.cat===HOME_CAT)renderObservatory()})}
+  if(O.sectors===undefined){O.sectors=null;requestJSON('./data/dart/sectors.json').then(d=>{O.sectors=d||false}).catch(()=>{O.sectors=false}).finally(()=>{if(state.cat===HOME_CAT)renderObservatory()})}
   if(h===1&&O.stocks===undefined){O.stocks=null;requestJSON('./data/fsc/stock_latest.json').then(d=>{O.stocks=d||false}).catch(()=>{O.stocks=false}).finally(()=>{if(state.cat===HOME_CAT)renderObservatory()})}
   box.replaceChildren();
   const head=rateEl('div','obs-head');
@@ -2604,7 +2620,7 @@ async function renderOil(){
   left.append(rateEl('h3','rate-h','전국 평균과 상표별 범위'));oilRibbon(left,D,O.prod);
   right.append(rateEl('h3','rate-h','시도별 · 전국 평균과의 차이'));oilTiles(right,D,O.prod,lv,last[0]);
   const slope=rateEl('div','oil-slope');slope.append(rateEl('h3','rate-h','상표별 · 30일 전 → 오늘'));box.append(slope);oilSlope(slope,D,O.prod);
-  box.append(rateEl('p','rmap-note','자료: 한국석유공사 오피넷(주유소 일별 평균 판매가, 원/L). 띠는 그날 상표별 평균 가격의 최저~최고입니다. 시도 칸 색은 전국 평균보다 비싸면 빨강, 싸면 파랑(±60원에서 가장 진함). 칸을 누르면 위 그림에 그 시도 선이 겹칩니다.'));
+  box.append(rateEl('p','rmap-note','자료: 한국석유공사 오피넷(주유소 일별 평균 판매가, 원/L). 띠는 그날 상표별 평균 가격의 최저~최고입니다. 시도 칸 색은 전국 평균보다 비싸면 빨강, 싸면 파랑(±60원에서 가장 진함). 칸을 누르면 위 그림에 그 시도 선이 겹칩니다. 시도별 값은 2026-06-24부터입니다(오피넷 날짜별 조회가 그 앞을 주지 않음). 2026-06-24~30 한 주는 인천·대전·울산·세종·전남광주 값이 없어 11개 시도만 보입니다. 지역 코드 20은 오피넷 이름표 그대로 전남광주입니다.'));
 }
 function oilRibbon(wrap,D,prod){
   const nat=D.nat.get(prod)||[],brands=D.brand.get(prod)||new Map(),area=state.oil.area?D.area.get(prod)?.get(state.oil.area):null;
@@ -2666,14 +2682,41 @@ function oilSlope(wrap,D,prod){
 }
 
 // ---------- 재정 ----------
-state.fiscal={year:null,office:null,data:null,loading:null};
+state.fiscal={year:null,office:null,data:null,loading:null,settle:null,renamed:0};
+// 같은 소관 코드에서 이름만 바뀐 곳(fiscal/offices.csv)은 마지막 이름 하나로 모아 선을 잇는다.
+function fiscalCanon(rows){
+  const by=new Map(),cnt=new Map();
+  for(const r of rows||[]){if(!r.OFFC_CD||!r.OFFC_NM)continue;(by.get(r.OFFC_CD)||by.set(r.OFFC_CD,[]).get(r.OFFC_CD)).push(r);cnt.set(r.OFFC_NM,(cnt.get(r.OFFC_NM)||0)+1)}
+  const map=new Map();
+  for(const l of by.values()){if(l.length<2)continue;
+    const last=l.reduce((a,b)=>Number(b['마지막해'])>Number(a['마지막해'])?b:a);
+    for(const r of l)if(r!==last&&cnt.get(r.OFFC_NM)===1)map.set(r.OFFC_NM,last.OFFC_NM)}
+  return {canon:n=>map.get(n)||n,size:new Set(map.values()).size};
+}
+const FISCAL_KINDS=[['일반회계','#0f2742'],['특별회계','#5b7ba3'],['기금','#e0a43a']];
+// 결산(fiscal/summary_settle_type.csv, 원 단위) → 연도별 회계 3묶음 합계와 소관별 일반·특별회계 지출(천원으로 맞춤)
+function fiscalSettle(rows,canon){
+  const S=new Map(),K=v=>(numOf(v)||0)/1000;
+  for(const r of rows||[]){
+    const y=Number(r.FSCL_YY);if(!y)continue;
+    const kind=r['회계종류']==='일반회계'?'일반회계':r['회계종류']==='기금'?'기금':'특별회계';
+    if(!S.has(y))S.set(y,{kinds:new Map(FISCAL_KINDS.map(([k])=>[k,{cur:0,ep:0,fin:0,dis:0,fwd:0}])),off:new Map()});
+    const Y=S.get(y),k=Y.kinds.get(kind),fin=kind==='기금'?K(r['EP_예치금및유가증권매입'])+K(r['EP_예탁금']):0;
+    k.cur+=K(r.ANEXP_BDG_CAMT);k.ep+=K(r.EP_AMT)-fin;k.fin+=fin;k.dis+=K(r.DUSEAMT);k.fwd+=K(r.NEXT_YY_BFWAMT);
+    if(kind!=='기금'&&r.OFFC_NM){const o=canon(r.OFFC_NM);Y.off.set(o,(Y.off.get(o)||0)+K(r.EP_AMT))}
+  }
+  return S;
+}
 async function fiscalLoad(){
   const F=state.fiscal;if(F.data)return F.data;
-  F.loading??=requestCSV('./data/fiscal/summary_add.csv').catch(()=>null).then(rows=>{
+  const opt=p=>requestCSV(p).catch(()=>null);
+  F.loading??=Promise.all([opt('./data/fiscal/summary_add.csv'),opt('./data/fiscal/summary_settle_type.csv'),opt('./data/fiscal/offices.csv')]).then(([rows,settle,offices])=>{
     if(!rows?.length)return null;
+    const {canon,size}=fiscalCanon(offices);F.renamed=size;
+    F.settle=settle?.length?fiscalSettle(settle,canon):null;
     const years=new Map();                                  // 연도 → {dg: Map(차수 → Map(소관 → 금액)), max}
     for(const r of rows){
-      const y=Number(r.FSCL_YY),dg=Number(r.SBUDG_DGR)||0,o=r.OFFC_NM;if(!y||!o)continue;
+      const y=Number(r.FSCL_YY),dg=Number(r.SBUDG_DGR)||0,o=r.OFFC_NM&&canon(r.OFFC_NM);if(!y||!o)continue;
       const v=dg===0?numOf(r.Y_YY_DFN_KCUR_AMT):numOf(r.Y_YY_MEDI_KCUR_AMT);
       if(!years.has(y))years.set(y,{dg:new Map(),max:0});
       const Y=years.get(y);Y.max=Math.max(Y.max,dg);
@@ -2715,10 +2758,11 @@ async function renderFiscal(){
       return [[nm,big,ch],[nm,big],[{cls:'mix',text:`${t.label} ${jo(t.n)}`}],[nm]]},
     tipLines:t=>[t.label,`최종 ${jo(t.n)} (본예산 ${jo(t.base)})`,`전년 대비 ${t.yoy==null?'같은 이름 없음':pct(t.yoy)}`,`전체의 ${(t.n/finalT*100).toFixed(1)}%`],
     go:t=>{F.office=t.key;renderFiscal()}});
-  tmLegend(legend,AGE_TONES,`칸 크기: 그해 최종 예산(추경 반영) · 색: 같은 소관 이름의 전년 최종 대비. 이름이 바뀐 소관은 "비교 자료 없음". 칸을 누르면 오른쪽 아래 선이 그 소관으로 바뀝니다(휴대전화는 두 번).`);
+  tmLegend(legend,AGE_TONES,`칸 크기: 그해 최종 예산(추경 반영) · 색: 같은 소관의 전년 최종 대비(이름만 바뀐 소관은 이어 봄). 새로 생기거나 코드가 바뀐 소관은 "비교 자료 없음". 칸을 누르면 오른쪽 아래 선이 그 소관으로 바뀝니다(휴대전화는 두 번).`);
   right.append(rateEl('h3','rate-h','해마다 본예산 + 추경 차수'));fiscalSteps(right,D,F);
-  const line=rateEl('div','fiscal-line');line.append(rateEl('h3','rate-h',`${F.office||''} · 해마다 본예산과 최종 예산`));right.append(line);fiscalOffice(line,D,F.office);
-  box.append(rateEl('p','rmap-note','자료: 기획재정부 열린재정(세출 예산, 추경 차수별). 일반·특별회계 합계이며 금액은 조원(천원 단위 자료를 나눔). 소관 이름은 그해 이름 그대로입니다(부처 개편 때 선이 끊김). 결산은 기금·내부 거래 구분을 확인한 뒤 넣습니다.'));
+  const line=rateEl('div','fiscal-line');line.append(rateEl('h3','rate-h',`${F.office||''} · 해마다 본예산 · 최종 예산 · 결산 지출`));right.append(line);fiscalOffice(line,D,F.office);
+  if(F.settle?.size)fiscalSettleView(box,F);
+  box.append(rateEl('p','rmap-note',`자료: 기획재정부 열린재정(세출 예산 추경 차수별, 결산). 예산은 일반·특별회계 합계, 금액은 조원. 같은 코드에서 이름만 바뀐 소관 ${F.renamed||0}곳(예: 환경부 → 기후에너지환경부)은 지금 이름으로 이어 그립니다. 코드가 바뀐 개편(예: 건설교통부 → 국토해양부)은 선이 끊깁니다. 결산의 기금 지출은 여유자금 운용(예치금·유가증권 매입)과 예탁금을 뺀 값입니다. 회계·기금 사이 전출금은 빼지 않아 합계에 겹치는 부분이 있습니다.`));
 }
 function fiscalSteps(wrap,D,F){
   const W=Math.max(320,Math.min(760,wrap.clientWidth||640)),H=220,l=44,r=W-8,t=14,b=H-22;
@@ -2739,10 +2783,36 @@ function fiscalSteps(wrap,D,F){
   wrap.append(svg);
   const key=rateEl('div','obs-key');key.append(rateEl('span','fiscal-key-base','본예산'),rateEl('span','fiscal-key-add','추경 증액(차수마다 진해짐)'));wrap.append(key);
 }
+// 결산: 해마다 실제 지출을 회계 3묶음으로 쌓은 막대 + 고른 해 요약
+function fiscalSettleView(box,F){
+  const S=F.settle,ys=[...S.keys()].sort((a,b)=>a-b),lastY=ys.at(-1);
+  const sec=rateEl('div','fiscal-settle');box.append(sec);
+  sec.append(rateEl('h3','rate-h','결산 · 해마다 실제로 쓴 돈(회계 종류별)'));
+  const cur=S.get(F.year);
+  if(cur){const g=k=>cur.kinds.get(k),gs=['일반회계','특별회계'].map(g);
+    const cT=gs.reduce((a,k)=>a+k.cur,0),eT=gs.reduce((a,k)=>a+k.ep,0),dis=gs.reduce((a,k)=>a+k.dis,0),fwd=gs.reduce((a,k)=>a+k.fwd,0);
+    sec.append(rateEl('p','oil-summary',`${F.year}년 결산: 일반·특별회계 지출 ${jo(eT)} (예산현액 ${jo(cT)}의 ${(eT/cT*100).toFixed(1)}%, 불용 ${jo(dis)} · 다음 해 이월 ${jo(fwd)}) · 기금 지출 ${jo(g('기금').ep)} (여유자금 운용·예탁 ${jo(g('기금').fin)} 뺌)`))}
+  else sec.append(rateEl('p','oil-summary',`${F.year}년 결산은 아직 없습니다. 결산 자료는 ${ys[0]}~${lastY}년입니다.`));
+  const W=Math.max(320,Math.min(1100,sec.clientWidth||box.clientWidth||760)),H=220,l=44,r=W-8,t=14,b=H-22;
+  const tot=y=>FISCAL_KINDS.reduce((a,[k])=>a+Math.max(0,S.get(y).kinds.get(k).ep),0);
+  const max=Math.max(...ys.map(tot))*1.05,bw=(r-l)/ys.length,Y=v=>b-(v/max)*(b-t);
+  const svg=obsSvg(W,H,'해마다 결산 지출, 회계 종류별');
+  for(let k=0;k<=4;k++){const v=max*k/4;obsMk(svg,'line',{x1:l,x2:r,y1:Y(v),y2:Y(v),stroke:'#eef0f3'});obsMk(svg,'text',{x:l-4,y:Y(v)+4,class:'obs-ax','text-anchor':'end'},Math.round(v/1e9)+'조')}
+  ys.forEach((y,i)=>{const x=l+i*bw+bw*0.15,w=bw*0.7,on=y===F.year,g=obsMk(svg,'g',{class:'fiscal-bar',opacity:on?1:0.72});
+    let acc=0;for(const [k,col] of FISCAL_KINDS){const v=Math.max(0,S.get(y).kinds.get(k).ep);if(v>0)obsMk(g,'rect',{x,y:Y(acc+v),width:w,height:Math.max(0.5,Y(acc)-Y(acc+v)),fill:col});acc+=v}
+    if(on)obsMk(g,'rect',{x:x-1.5,y:Y(acc)-1.5,width:w+3,height:b-Y(acc)+1.5,fill:'none',stroke:'#0f2742','stroke-width':1.5});
+    if(i%Math.ceil(ys.length/(W<520?5:10))===0||on)obsMk(svg,'text',{x:x+w/2,y:H-6,class:'obs-ax'+(on?' on':'')},String(y).slice(2)+'년');
+    const K=S.get(y).kinds;obsMk(g,'title',{},`${y}년 결산 지출 ${jo(acc)}: `+FISCAL_KINDS.map(([k])=>`${k} ${jo(K.get(k).ep)}`).join(' · '));
+    g.addEventListener('click',()=>{F.year=y;renderFiscal()})});
+  sec.append(svg);
+  const key=rateEl('div','obs-key');for(const [k,col] of FISCAL_KINDS){const s=rateEl('span','fiscal-key-kind',k==='기금'?'기금(여유자금 운용·예탁 뺌)':k==='특별회계'?'특별회계(기업·책임운영기관 포함)':k);s.style.setProperty('--c',col);key.append(s)}
+  sec.append(key);
+}
 function fiscalOffice(wrap,D,office){
   if(!office)return;
-  const pts=D.map(d=>({y:d.year,base:d.base.get(office)??null,fin:d.final.get(office)??null}));
-  const vals=pts.flatMap(p=>[p.base,p.fin]).filter(v=>v!=null);if(!vals.length){wrap.append(rateEl('p','rmap-note','이 소관의 자료가 없습니다.'));return}
+  const SE=state.fiscal.settle;
+  const pts=D.map(d=>({y:d.year,base:d.base.get(office)??null,fin:d.final.get(office)??null,set:SE?.get(d.year)?.off.get(office)??null}));
+  const vals=pts.flatMap(p=>[p.base,p.fin,p.set]).filter(v=>v!=null);if(!vals.length){wrap.append(rateEl('p','rmap-note','이 소관의 자료가 없습니다.'));return}
   const W=Math.max(320,Math.min(760,wrap.clientWidth||640)),H=170,l=44,r=W-8,t=10,b=H-22,max=Math.max(...vals)*1.08;
   const X=i=>l+(D.length>1?i/(D.length-1):0.5)*(r-l),Y=v=>b-(v/max)*(b-t);
   const svg=obsSvg(W,H,office+' 해마다 예산');
@@ -2750,12 +2820,68 @@ function fiscalOffice(wrap,D,office){
   const path=key=>{let d='',on=false;pts.forEach((p,i)=>{if(p[key]==null){on=false;return}d+=(on?'L':'M')+X(i).toFixed(1)+','+Y(p[key]).toFixed(1);on=true});return d};
   obsMk(svg,'path',{d:path('base'),fill:'none',stroke:'#8ea3bd','stroke-width':1.6,'stroke-dasharray':'4 3'});
   obsMk(svg,'path',{d:path('fin'),fill:'none',stroke:'#0f2742','stroke-width':2});
-  pts.forEach((p,i)=>{if(p.fin!=null&&p.y===state.fiscal.year)obsMk(svg,'circle',{cx:X(i),cy:Y(p.fin),r:4,fill:'#0f2742'});
+  if(SE)obsMk(svg,'path',{d:path('set'),fill:'none',stroke:'#2f8f5b','stroke-width':1.8});
+  pts.forEach((p,i)=>{if(p.set!=null)obsMk(svg,'circle',{cx:X(i),cy:Y(p.set),r:2.2,fill:'#2f8f5b'},null).appendChild(Object.assign(document.createElementNS(OBS_NS,'title'),{textContent:`${p.y}년 결산 지출 ${jo(p.set)}`+(p.fin?` (최종 예산의 ${(p.set/p.fin*100).toFixed(1)}%)`:'')}));
+    if(p.fin!=null&&p.y===state.fiscal.year)obsMk(svg,'circle',{cx:X(i),cy:Y(p.fin),r:4,fill:'#0f2742'});
     if(i%Math.ceil(D.length/(W<520?5:10))===0)obsMk(svg,'text',{x:X(i),y:H-6,class:'obs-ax'},String(p.y).slice(2)+'년')});
   wrap.append(svg);
   const key=rateEl('div','obs-key');key.append(rateEl('span','fiscal-key-fin','최종(추경 반영)'),rateEl('span','fiscal-key-basel','본예산(점선)'));
+  if(SE)key.append(rateEl('span','fiscal-key-set','결산 지출(일반·특별회계)'));
   const gaps=pts.filter(p=>p.fin==null).length;if(gaps)key.append(rateEl('span',null,`이 이름이 없는 해 ${gaps}개(이름 바뀜·신설)`));
   wrap.append(key);
+}
+
+// ===== 양국 관계 (GDELT 1.0 Events 월별, data/gdelt/*_relations.json, 12-04) =====
+// 추세를 보는 자료: 나라끼리 수준을 견주지 않게 상대국 칩에는 1년 변화만 적는다.
+const GDELT_CAT='intl:relations';
+state.gdelt={focus:'KOR',partner:null,metric:'goldstein',data:{}};
+const GDELT_METRICS=[['goldstein','골드스타인 평균 (협력 +, 갈등 −)',v=>v.toFixed(2)],['coop_share','협력 사건 비중',v=>(v*100).toFixed(1)+'%'],['per100k','사건 수 (GDELT 전체 10만 건당)',v=>v.toFixed(1)]];
+function gdeltMA(a,k=12){return a.map((_,i)=>{let s=0,n=0;for(let j=Math.max(0,i-k+1);j<=i;j++)if(a[j]!=null){s+=a[j];n++}return n>=k/2?s/n:null})}
+function gdeltBoth(s,i,key){const v=['out','in'].map(d=>s[d]?.[key]?.[i]).filter(x=>x!=null);return v.length?v.reduce((a,b)=>a+b,0)/v.length:null}
+async function renderGdelt(){
+  const box=id('gdelt-section'),G=state.gdelt,file=G.focus==='KOR'?'kor':'prk';
+  if(!G.data[file]){box.replaceChildren(rateEl('p','rmap-note','양국 관계 자료를 불러오는 중…'));G.data[file]=await rmapGet(`./data/gdelt/${file}_relations.json`);if(state.cat!==GDELT_CAT)return}
+  const D=G.data[file];box.replaceChildren();
+  if(!D?.months?.length){box.append(rateEl('p','rmap-note','양국 관계 자료를 불러오지 못했습니다.'));delete G.data[file];return}
+  const P=(D.partners||[]).filter(p=>D.series?.[p.code]);if(!P.some(p=>p.code===G.partner))G.partner=P[0]?.code;
+  const M=GDELT_METRICS.find(m=>m[0]===G.metric)||GDELT_METRICS[0],fmt=M[2],fn=D.focus_name,n=D.months.length;
+  const head=rateEl('div','oil-head');
+  head.append(ageOptions('기준국',[['KOR','한국'],['PRK','북한']],G.focus,v=>{G.focus=v;G.partner=null;renderGdelt()}),
+    ageOptions('보는 값',GDELT_METRICS.map(m=>[m[0],m[1]]),M[0],v=>{G.metric=v;renderGdelt()}));
+  box.append(head);
+  const chips=rateEl('div','gdelt-chips');
+  for(const p of P){const s=D.series[p.code],ma=gdeltMA(D.months.map((_,i)=>gdeltBoth(s,i,'goldstein'))),now=ma.at(-1),ago=ma.at(-13),d=now!=null&&ago!=null?now-ago:null;
+    const b=rateEl('button','obs-chip'+(p.code===G.partner?' on':''),p.name);b.type='button';
+    if(d!=null)b.append(rateEl('small',d>=0?'gd-up':'gd-dn',` ${d>=0?'▲':'▼'}${Math.abs(d).toFixed(2)}`));
+    b.title=`${fn}↔${p.name} 양방향 골드스타인 12개월 평균 1년 변화 · 2015년 뒤 사건 ${Number(p.n_total||0).toLocaleString('ko-KR')}건`;
+    b.addEventListener('click',()=>{G.partner=p.code;renderGdelt()});chips.append(b)}
+  box.append(chips,rateEl('p','rmap-note','칩 순서는 사건이 많은 나라부터입니다. 옆 숫자는 양방향 골드스타인 12개월 평균이 1년 전보다 협력 쪽(▲)·갈등 쪽(▼)으로 얼마나 움직였는지입니다.'));
+  const s=D.series[G.partner],pn=P.find(p=>p.code===G.partner)?.name||G.partner;
+  const lines=[['out',`${fn} → ${pn}`,'#0f2742'],['in',`${pn} → ${fn}`,'#e0a43a']].map(([k,l,c])=>{const raw=(s?.[k]?.[M[0]]||[]).map(v=>v==null?null:Number(v));return {k,l,c,raw,ma:gdeltMA(raw)}});
+  box.append(rateEl('p','oil-summary',lines.map(L=>{const a=L.ma.at(-1),y=L.ma.at(-13);return `${L.l} 12개월 평균 ${a==null?'없음':fmt(a)}`+(a!=null&&y!=null?` (1년 전 ${fmt(y)})`:'')}).join(' · ')+` · ${D.months.at(-1).replace('-','.')}까지`));
+  const few=['out','in'].some(k=>{const e=(s?.[k]?.n_events||[]).slice(-12).filter(v=>v!=null).sort((a,b)=>a-b);return !e.length||e[Math.floor(e.length/2)]<30});
+  if(few)box.append(rateEl('p','rmap-note gd-warn','이 나라와는 한 달 사건이 30건이 안 되는 때가 많아 달마다 값이 크게 흔들립니다. 굵은 12개월 평균 선으로 보세요.'));
+  const W=Math.max(320,Math.min(1100,box.clientWidth||760)),H=260,l=46,r=W-10,t=12,b=H-24;
+  const all=lines.flatMap(L=>L.raw).filter(v=>v!=null).sort((a,c)=>a-c),q=p=>all[Math.min(all.length-1,Math.max(0,Math.round(p*(all.length-1))))];
+  let lo=all.length?q(0.02):0,hi=all.length?q(0.98):1;lo=Math.min(lo,0);if(M[0]==='goldstein')hi=Math.max(hi,0);
+  const pad=(hi-lo)*0.08||1;if(M[0]==='goldstein'&&lo<0)lo-=pad;hi+=pad;
+  const X=i=>l+(n>1?i/(n-1):0.5)*(r-l),Y=v=>b-(Math.max(lo,Math.min(hi,v))-lo)/(hi-lo)*(b-t);
+  const svg=obsSvg(W,H,`${fn}와 ${pn}의 관계: ${M[1]}`);
+  for(let k=0;k<=4;k++){const v=lo+(hi-lo)*k/4;obsMk(svg,'line',{x1:l,x2:r,y1:Y(v),y2:Y(v),stroke:'#eef0f3'});obsMk(svg,'text',{x:l-4,y:Y(v)+4,class:'obs-ax','text-anchor':'end'},fmt(v))}
+  if(M[0]==='goldstein'&&lo<0)obsMk(svg,'line',{x1:l,x2:r,y1:Y(0),y2:Y(0),stroke:'#9aa5b1','stroke-dasharray':'3 3'});
+  for(const g of D.gaps||[]){const i0=D.months.indexOf(String(g.from).slice(0,7)),i1=D.months.indexOf(String(g.to).slice(0,7));if(i0<0)continue;
+    const x0=X(i0)-3,x1=X(i1<0?i0:i1)+3,rc=obsMk(svg,'rect',{x:x0,y:t,width:x1-x0,height:b-t,fill:'#eceff3'});obsMk(rc,'title',{},`${g.from} ~ ${g.to}: ${g.note||'자료 없음'}`)}
+  const path=a=>{let d='',on=false;a.forEach((v,i)=>{if(v==null){on=false;return}d+=(on?'L':'M')+X(i).toFixed(1)+','+Y(v).toFixed(1);on=true});return d};
+  for(const L of lines){obsMk(svg,'path',{d:path(L.raw),fill:'none',stroke:L.c,'stroke-width':1,opacity:0.3});obsMk(svg,'path',{d:path(L.ma),fill:'none',stroke:L.c,'stroke-width':2.2})}
+  const step=W<520?3:1;
+  D.months.forEach((m,i)=>{if(m.endsWith('-01')&&Number(m.slice(0,4))%step===0)obsMk(svg,'text',{x:X(i),y:H-6,class:'obs-ax'},m.slice(2,4)+'년');
+    const cw=(r-l)/Math.max(1,n-1),rc=obsMk(svg,'rect',{x:X(i)-cw/2,y:t,width:cw,height:b-t,fill:'transparent'});
+    obsMk(rc,'title',{},m.replace('-','.')+'\n'+lines.map(L=>`${L.l}: ${L.raw[i]==null?'없음':fmt(L.raw[i])} · 12개월 평균 ${L.ma[i]==null?'없음':fmt(L.ma[i])} · 사건 ${s?.[L.k]?.n_events?.[i]??0}건`).join('\n'))});
+  box.append(svg);
+  const key=rateEl('div','obs-key');for(const L of lines){const e=rateEl('span','fiscal-key-kind',L.l+' (굵은 선 12개월 평균, 옅은 선 달마다)');e.style.setProperty('--c',L.c);key.append(e)}
+  if(D.gaps?.length)key.append(rateEl('span',null,'회색 띠: 자료 없는 기간'));
+  box.append(key);
+  box.append(rateEl('p','rmap-note',`자료: The GDELT Project 1.0 Events(세계 언론 보도에서 기계로 뽑은 사건), 자료 부문 가공 ${D.updated||''}. 골드스타인 점수는 사건 종류마다 정해진 값(−10 갈등 ~ +10 협력)이고, 그달 사건의 평균입니다. 추세를 보는 자료라 나라끼리 수준을 견주지 않습니다. 누가 누구에게 한 일인지는 기계 판별이라 틀린 것이 섞여 있습니다. 12개월 평균은 자료가 있는 달이 6개 이상일 때만 그립니다.`));
 }
 
 // ===== 한 항목 화면 (D-관측소-261202-3): σ 띠 · 초점+맥락 그래프 · 위치 띠 =====
@@ -2989,11 +3115,19 @@ function koreaFamily(){
   const svg=obsSvg(W,H,'이산가족 연표: 해마다 기록된 일의 수');
   for(let k=0;k<=3;k++){const v=max*k/3;obsMk(svg,'line',{x1:l,x2:r,y1:Yv(v),y2:Yv(v),stroke:'#eef0f3'});obsMk(svg,'text',{x:l-4,y:Yv(v)+4,class:'obs-ax','text-anchor':'end'},Math.round(v))}
   const peaks=new Set([...all].sort((a,b)=>b[1]-a[1]).slice(0,mob?3:5).map(a=>a[0]));
-  all.forEach(([y,v],i)=>{const x=l+i*bw;if(v){const rc=obsMk(svg,'rect',{x:x+bw*0.1,y:Yv(v),width:Math.max(1,bw*0.8),height:b-Yv(v),fill:peaks.has(y)?'#0f766e':'#9fb3c8'});obsMk(rc,'title',{},`${y}년 ${v}건`)}
+  const T=K.family?.types;                                 // 12-04 자료 부문 답: 해마다 종류별 건수(내용 낱말로 나눔)
+  all.forEach(([y,v],i)=>{const x=l+i*bw;
+    if(v&&T?.[y]){let acc=0;const g=obsMk(svg,'g',{});
+      for(const [k,col] of FAMILY_TYPES){const n=Number(T[y][k])||0;if(!n)continue;obsMk(g,'rect',{x:x+bw*0.1,y:Yv(acc+n),width:Math.max(1,bw*0.8),height:Yv(acc)-Yv(acc+n),fill:col});acc+=n}
+      obsMk(g,'title',{},`${y}년 ${v}건: `+FAMILY_TYPES.filter(([k])=>T[y][k]).map(([k])=>`${k} ${T[y][k]}`).join(' · '))}
+    else if(v){const rc=obsMk(svg,'rect',{x:x+bw*0.1,y:Yv(v),width:Math.max(1,bw*0.8),height:b-Yv(v),fill:peaks.has(y)?'#0f766e':'#9fb3c8'});obsMk(rc,'title',{},`${y}년 ${v}건`)}
     if(peaks.has(y))obsMk(svg,'text',{x:x+bw/2,y:Yv(v)-4,class:'oil-lab','text-anchor':'middle'},`${y} · ${v}`);
     if(y%10===0)obsMk(svg,'text',{x:x+bw/2,y:H-6,class:'obs-ax'},String(y))});
   box.append(svg);
+  if(T){const key=rateEl('div','obs-key');for(const [k,col] of FAMILY_TYPES){const s=rateEl('span','fiscal-key-kind',k);s.style.setProperty('--c',col);key.append(s)}box.append(key);
+    box.append(rateEl('p','rmap-note','종류는 자료 부문이 연표 내용의 낱말로 나눈 것입니다(한 일에 한 종류, 앞 종류 우선). 낱말로 나누지 못한 일은 "기타"입니다.'))}
 }
+const FAMILY_TYPES=[['상봉','#0f766e'],['화상','#14b8a6'],['서신','#5eead4'],['생사·주소 확인','#2563c9'],['송환·납북·억류','#d03b3b'],['회담·합의','#eda100'],['국제','#7c3aed'],['기타','#c4ccd6']];
 
 // ===== 경제 지표 화면의 작은 줄 (D-관측소-261202-5) =====
 const MINI_H={D:1,W:7,M:30,Q:365,A:365};

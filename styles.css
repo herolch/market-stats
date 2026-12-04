@@ -808,6 +808,11 @@ details.target-panel{display:block}
 .fiscal-line{margin-top:14px}
 .fiscal-key-base::before,.fiscal-key-add::before,.fiscal-key-fin::before,.fiscal-key-basel::before{content:"";display:inline-block;width:11px;height:9px;margin-right:4px;border-radius:2px;vertical-align:-1px}
 .fiscal-key-base::before{background:#0f2742}.fiscal-key-add::before{background:#eda100}.fiscal-key-fin::before{background:#0f2742;height:3px}.fiscal-key-basel::before{background:#8ea3bd;height:3px}
+.fiscal-key-set::before,.fiscal-key-kind::before{content:"";display:inline-block;width:11px;height:9px;margin-right:4px;border-radius:2px;vertical-align:-1px}
+.fiscal-key-set::before{background:#2f8f5b;height:3px}.fiscal-key-kind::before{background:var(--c)}
+.fiscal-settle{margin-top:18px}
+.gdelt-chips{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 2px}.gdelt-chips .obs-chip.on{background:#0f2742;color:#fff;border-color:#0f2742}
+.gd-up{color:#1f7a4d}.gd-dn{color:#c0392b}.obs-chip.on .gd-up,.obs-chip.on .gd-dn{color:#fff}.gd-warn{color:#8a5a00}
 .home-changes-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
 .home-changes-head h2{margin:0;font-size:18px}
 .home-changes-status{margin:6px 0 10px;color:var(--muted);font-size:12px}
