@@ -1090,3 +1090,15 @@ details.target-panel{display:block}
 }
 
 .rates-product-stage.rates-deposit-stage{max-width:none}
+
+/* 인구 이동 (12-06) */
+.pmv-controls{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin:6px 0 10px}
+.pmv-time{display:flex;align-items:center;gap:8px;flex:1 1 320px}.pmv-range{flex:1;min-width:140px}.pmv-month{font-variant-numeric:tabular-nums;white-space:nowrap}
+.pmv-tree{height:360px}
+.pmv-rank{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin:12px 0}
+.pmv-rank-col h4{margin:0 0 6px;font-size:13px}
+.pmv-bar{position:relative;display:flex;justify-content:space-between;gap:8px;width:100%;padding:3px 6px;margin:2px 0;border:0;background:#f8f9fb;border-radius:4px;font:inherit;font-size:12.5px;text-align:left;cursor:pointer;overflow:hidden}
+div.pmv-bar{cursor:default}
+.pmv-fill{position:absolute;left:0;top:0;bottom:0;opacity:.22}.pmv-fill.up{background:#d03b3b}.pmv-fill.dn{background:#2563c9}
+.pmv-lab,.pmv-val{position:relative}.pmv-val{font-variant-numeric:tabular-nums;color:#344054;white-space:nowrap}
+.pmv-h{margin:16px 0 4px;font-size:14px}

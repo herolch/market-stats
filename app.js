@@ -122,7 +122,7 @@ function signClass(v){
 
 // 큰 자료(부동산 가격 분포·검색용 단지 목록)는 gzip 으로 압축해 게시한다 (2026-11-27, 게시 용량 줄이기).
 // <파일>.json.gz 를 받아 브라우저에서 푼다. 없거나 풀 수 없으면 압축 안 한 파일을 받는다.
-const GZ_PATH=/\/data\/realty\/dist\/(?!index\.json$).+\.json$|\/data\/realty\/(apt|rh|sh|offi|land)\/[^/]+\.json$|\/data\/search\/places\.json$/;
+const GZ_PATH=/\/data\/realty\/dist\/(?!index\.json$).+\.json$|\/data\/realty\/(apt|rh|sh|offi|land)\/[^/]+\.json$|\/data\/kosis\/move\/.+\.json$|\/data\/search\/places\.json$/;
 async function requestGz(path){
   const res=await fetch(path+'.gz?v='+Date.now(),{cache:'no-store'});
   if(!res.ok)throw new Error(`HTTP ${res.status}`);
@@ -615,7 +615,7 @@ function renderTiles(){
     renderMetricBar();id('list-more').hidden=true;id('list-unit').hidden=true;
     id('list-title').textContent=relations?'한국 경제 · 남북':oil?'생활 물가 · 유가':fiscal?'한국 경제 · 재정':rel?'국제 경제 · 양국 관계':'인구 동향 · '+(ages?'인구 구조':'인구 이동');
     id('list-desc').textContent='';
-    if(relations)renderKoreaRelations();else if(ages)renderPopAge();else if(oil)renderOil();else if(fiscal)renderFiscal();else if(rel)renderGdelt();
+    if(relations)renderKoreaRelations();else if(moves)renderPopMove();else if(ages)renderPopAge();else if(oil)renderOil();else if(fiscal)renderFiscal();else if(rel)renderGdelt();
     return;
   }
   id('tmap-section').hidden=!tm;
@@ -4567,6 +4567,168 @@ async function renderPopulationTrends(path, row, index, isCurrent){
   id('pmap-trend-source').textContent=source?'월별 추이 출처 · '+source:'';
 }
 
+// ===== 인구 이동 (12-06): KOSIS 국내인구이동 요약 data/kosis/move (관측소 변환 프로그램 make_pop_move.py, 자료 부문이 만듦) =====
+// 어디로 쏠리나(시도·시군구 순이동률 칸 지도 + 순위), 나이별로 어떻게 다른가(나이 × 달 색표), 어디서 와서 어디로 가나(상대 지역 막대).
+state.pmove={sd:'',sg:'',t:null,win:12,age:'all',play:null,req:0};
+const PMV_AGES=[['all','전체'],['k','0~19세'],['y','20~34세'],['m','35~59세'],['o','60세 이상']];
+const PMV_AGE_IX={k:[0,1,2,3],y:[4,5,6],m:[7,8,9,10,11],o:[12,13,14,15,16]};
+const PMV_CAP=['11','28','41'];                                   // 수도권
+const pmvGet=p=>rmapGet('./data/kosis/move/'+p);
+const pmvYm=m=>m.slice(0,4)+'.'+m.slice(4);
+const pmvFmt=v=>v==null?'–':(v>0?'+':v<0?'−':'')+Math.abs(Math.round(v)).toLocaleString('ko-KR');
+const pmvRate=v=>v==null?'–':(v>0?'+':v<0?'−':'')+Math.abs(v).toFixed(Math.abs(v)<10?1:0)+'‰';
+function pmvWin(arr,t,w){let s=0,n=0;for(let i=Math.max(0,t-w+1);i<=t;i++){const v=arr?.[i];if(v!=null){s+=v;n++}}return n?s:null}
+function pmvAgeRow(rows,age){                                      // 나이 묶음 합 계열
+  if(!rows)return null;const ix=PMV_AGE_IX[age];const T=rows[0].length,out=new Array(T).fill(null);
+  for(let t=0;t<T;t++){let s=null;for(const i of ix){const v=rows[i]?.[t];if(v!=null)s=(s||0)+v}out[t]=s}return out;
+}
+function pmvPop(P,code,ym){                                         // 주민등록 인구(pop/sgg_month, 2017-01~). 그 앞 달은 2017-01 값
+  if(!P?.months)return null;let i=P.months.indexOf(ym);if(i<0)i=ym<P.months[0]?0:P.months.length-1;
+  const one=c=>P.pop?.[c]?.[i]??P.old_pop?.[c]?.[i]??null;
+  if(code.length===5)return one(code);
+  const key=code+'|'+i;P._sum??=new Map();if(P._sum.has(key))return P._sum.get(key);
+  let s=0;for(const src of [P.pop,P.old_pop])for(const [c,a] of Object.entries(src||{}))if(c.startsWith(code)&&a?.[i]!=null)s+=a[i];
+  P._sum.set(key,s||null);return s||null;
+}
+async function renderPopMove(){
+  const S=state.pmove,req=++S.req,box=id('pop-move-section');
+  const active=()=>state.cat===POP_MOVE_CAT&&S.req===req;
+  box.setAttribute('aria-busy','true');
+  const [B,P]=await Promise.all([pmvGet('sgg.json'),rmapGet('./data/pop/sgg_month/panel.json')]);
+  if(!active())return;
+  if(!B?.data){
+    box.replaceChildren(rateEl('h3',null,'국내 인구 이동'),rateEl('p','rmap-note','인구 이동 요약 자료가 아직 게시되지 않았습니다(자료 부문 준비 중). 그동안은 국가통계포털에서 볼 수 있습니다.'));
+    const a=rateEl('a','pop-move-link','KOSIS 국내인구이동통계 보기');a.href='https://kosis.kr/statisticsList/statisticsListIndex.do?vwcd=MT_ZTITLE&menuId=M_01_01';box.append(a);
+    box.setAttribute('aria-busy','false');return;
+  }
+  if(!B._clean){for(const k of Object.keys(B.names))B.names[k]=String(B.names[k]).replace(/\s+/g,'');B._clean=true}   // KOSIS 이름의 '남 구' 같은 빈칸
+  const M=B.months,T=M.length;if(S.t==null||S.t>=T)S.t=T-1;
+  const t=S.t,w=S.win,ym=M[t],age=S.age;
+  // 나이 자료: 전체가 아니면 시도 묶음 + (시도 안이면 그 시도 파일, 순위는 모든 시도 파일)
+  const needAll=age!=='all';
+  const AS=needAll?await pmvGet('age_sido.json'):null;
+  const ageFiles=needAll?Object.fromEntries(await Promise.all(Object.keys(B.sido).map(async sd=>[sd,await pmvGet('age/'+sd+'.json')]))):{};
+  if(!active())return;
+  const series=c=>{                                                  // 지역 c 의 달마다 순이동(나이 고름 반영)
+    if(age==='all')return B.data[c]?.[2]||null;
+    const rows=c.length===2?AS?.data?.[c]:ageFiles[c.slice(0,2)]?.data?.[c];return pmvAgeRow(rows,age);
+  };
+  const capSeries=()=>{const a=PMV_CAP.map(series);return M.map((_,i)=>a.some(x=>x?.[i]!=null)?a.reduce((s,x)=>s+(x?.[i]||0),0):null)};
+  const nameOf=c=>c.length===2?B.sido[c]||c:`${B.sido[c.slice(0,2)]||''} ${B.names[c]||c}`.trim();
+  const rateOf=(c,net)=>{const p=pmvPop(P,c,ym);return net==null||!p?null:net/p*1000};
+  box.replaceChildren();
+  box.append(rateEl('h3',null,'국내 인구 이동 · 어디로 쏠리나'));
+  // 조절: 경로, 기간, 나이, 달
+  const path=[['','전국']];if(S.sd)path.push([S.sd,B.sido[S.sd]]);if(S.sg)path.push([S.sg,B.names[S.sg]||S.sg]);
+  const crumbs=rateEl('nav','rmap-crumbs');crumbs.setAttribute('aria-label','지역 경로');
+  path.forEach(([c,n],i)=>{const b=rateEl('button','rmap-crumb'+(i===path.length-1?' on':''),n);b.type='button';
+    b.addEventListener('click',()=>{S.sd=i===0?'':path[1][0];S.sg=i===2?S.sg:'';if(i===0)S.sg='';renderPopMove()});crumbs.append(b)});
+  const ctl=rateEl('div','pmv-controls');
+  ctl.append(crumbs,rateBtns([[1,'그달'],[12,'최근 12개월 합']],w,v=>{S.win=Number(v);renderPopMove()}),rateBtns(PMV_AGES,age,v=>{S.age=v;renderPopMove()}));
+  const tl=rateEl('div','pmv-time');
+  const play=rateEl('button','rate-btn pmv-play',S.play?'■ 멈춤':'▶ 재생');play.type='button';
+  play.addEventListener('click',()=>{if(S.play){clearInterval(S.play);S.play=null;renderPopMove();return}
+    if(S.t>=T-1)S.t=Math.min(T-1,S.win-1);
+    S.play=setInterval(()=>{if(state.cat!==POP_MOVE_CAT||S.t>=T-1){clearInterval(S.play);S.play=null;if(state.cat===POP_MOVE_CAT)renderPopMove();return}S.t++;renderPopMove()},450);renderPopMove()});
+  const rg=document.createElement('input');rg.type='range';rg.min=0;rg.max=T-1;rg.value=t;rg.className='pmv-range';rg.setAttribute('aria-label','달 고르기');
+  rg.addEventListener('input',()=>{S.t=Number(rg.value);renderPopMove()});
+  tl.append(play,rg,rateEl('strong','pmv-month',(w>1?pmvYm(M[Math.max(0,t-w+1)])+'~':'')+pmvYm(ym)));
+  ctl.append(tl);box.append(ctl);
+  // ① 칸 지도: 지금 단계의 아래 지역. 크기 = 인구, 색 = 인구 1,000명당 순이동
+  const level=S.sd?Object.keys(B.data).filter(c=>c.length===5&&c.startsWith(S.sd)):Object.keys(B.sido).filter(c=>B.data[c]);
+  const items=level.map(c=>{const net=pmvWin(series(c),t,w);if(net==null)return null;const pop=pmvPop(P,c,ym);
+    const sz=pop||Math.abs(net)||1;return {key:c,label:c.length===2?B.sido[c]:B.names[c]||c,n:sz,v:sz,st:{net,r:rateOf(c,net),pop}}}).filter(Boolean).sort((a,b)=>b.n-a.n);
+  const scale=(w===1?0.5:5)*(S.sd?1:0.2);                          // 시도는 차이가 작아 단계를 1/5 로
+  const tree=rateEl('div','rmap-tree pmap-tree pmv-tree');box.append(tree);
+  tmCells(tree,items,{stOf:x=>x.st,tone:st=>rmapTone(st?.r==null?null:st.r/scale),isOn:x=>x.key===S.sg,unit:'',
+    layouts:(x,st)=>{const nm={cls:'nm',text:x.label},b={cls:'big',text:pmvRate(st.r)},sub={cls:'sub',text:pmvFmt(st.net)+'명'};return [[nm,b,sub],[nm,b],[{cls:'mix',text:`${x.label} ${pmvRate(st.r)}`}],[nm]]},
+    tipLines:(x,st)=>[nameOf(x.key),`순이동 ${pmvFmt(st.net)}명 (${w>1?'12개월 합':'그달'})`,`인구 1,000명당 ${pmvRate(st.r)}`,st.pop?`인구 ${st.pop.toLocaleString('ko-KR')}명`:'인구 자료 없음'],
+    hint:'누르면 그 지역으로 들어갑니다',
+    go:x=>{if(x.key.length===2){S.sd=x.key;S.sg=''}else S.sg=S.sg===x.key?'':x.key;renderPopMove()}});
+  const lg=rateEl('div','rmap-legend');box.append(lg);
+  const g=v=>+(v*scale).toFixed(2),u=[`+${g(3)}‰ 이상`,`+${g(1)}~${g(3)}‰`,`±${g(1)}‰`,`−${g(1)}~${g(3)}‰`,`−${g(3)}‰ 이하`];
+  tmLegend(lg,[['rc-up2',u[0]],['rc-up1',u[1]],['rc-flat',u[2]],['rc-dn1',u[3]],['rc-dn2',u[4]]],
+    `칸 크기: 주민등록 인구 · 색: 인구 1,000명당 순이동(전입 − 전출${age==='all'?'':', '+PMV_AGES.find(a=>a[0]===age)[1]+'만'}). 빨강 = 들어온 사람이 많음. 2017년 앞 달은 2017-01 인구로 나눔. 출처: KOSIS 국내인구이동통계.`);
+  // 전국 순위: 인구 2만 이상 시군구
+  const all=Object.keys(B.data).filter(c=>c.length===5).map(c=>{const net=pmvWin(series(c),t,w),p=pmvPop(P,c,ym);return net==null||!p||p<20000?null:{c,net,r:net/p*1000}}).filter(Boolean);
+  const rank=rateEl('div','pmv-rank');
+  for(const [title,list] of [['많이 들어온 시군구',[...all].sort((a,b)=>b.r-a.r).slice(0,10)],['많이 빠져나간 시군구',[...all].sort((a,b)=>a.r-b.r).slice(0,10)]]){
+    const col=rateEl('div','pmv-rank-col');col.append(rateEl('h4',null,title+' (인구 1,000명당)'));
+    const mx=Math.max(...list.map(x=>Math.abs(x.r)),1e-9);
+    for(const x of list){const b=rateEl('button','pmv-bar');b.type='button';
+      const f=rateEl('span','pmv-fill '+(x.r>=0?'up':'dn'));f.style.width=(Math.abs(x.r)/mx*100).toFixed(1)+'%';
+      b.append(f,rateEl('span','pmv-lab',nameOf(x.c)),rateEl('span','pmv-val',`${pmvRate(x.r)} · ${pmvFmt(x.net)}명`));
+      b.addEventListener('click',()=>{S.sd=x.c.slice(0,2);S.sg=x.c;renderPopMove()});col.append(b)}
+    rank.append(col)}
+  box.append(rank);
+  // 지금 보는 지역(전국이면 수도권)
+  const focus=S.sg||S.sd||'';const fName=focus?nameOf(focus):'수도권(서울·인천·경기)';
+  const fs=focus?series(focus):capSeries();
+  // 추이: 12개월 합 순이동
+  box.append(rateEl('h4','pmv-h',`${fName} · 순이동 추이 (12개월 합, 명${age==='all'?'':', '+PMV_AGES.find(a=>a[0]===age)[1]})`));
+  box.append(pmvLine(M,fs,t));
+  // ② 나이 × 달 색표
+  const ageRows=focus?(focus.length===2?(await pmvGet('age_sido.json'))?.data?.[focus]:(await pmvGet('age/'+focus.slice(0,2)+'.json'))?.data?.[focus])
+    :await (async()=>{const A=await pmvGet('age_sido.json');const rs=PMV_CAP.map(c=>A?.data?.[c]).filter(Boolean);return rs.length?rs[0].map((_,a)=>M.map((_,i)=>rs.reduce((s,r)=>s+(r[a]?.[i]||0),0))):null})();
+  const AL=(await pmvGet('age_sido.json'))?.ages||[];
+  if(!active())return;
+  box.append(rateEl('h4','pmv-h',`${fName} · 나이별 순이동 (달마다, 명)`));
+  box.append(ageRows?pmvHeat(M,AL,ageRows,t):rateEl('p','rmap-note','나이별 자료 없음'));
+  // ④ 어디서 와서 어디로
+  box.append(rateEl('h4','pmv-h',`${fName} · 어디서 와서 어디로 가나 (${w>1?'최근 12개월 합':'그달'}, 명, 전체 나이)`));
+  box.append(await pmvFlows(focus,t,w,nameOf));
+  if(!active())return;
+  box.append(rateEl('p','rmap-note','순이동 = 전입 − 전출(KOSIS 기준). 나이 색표는 그달 값, 빨강 = 들어옴·파랑 = 나감, 진하기는 그 지역 안에서 견줌. 흐름은 다른 시군구(시도 화면은 다른 시도)와 오간 사람 수, 상위 15곳 밖은 "그 밖"에 합침. 출처: KOSIS 국내인구이동통계(DT_1B26001_A01·A03, DT_1B26003_A02).'));
+  box.setAttribute('aria-busy','false');
+}
+function pmvLine(M,s,t){
+  const W=720,H=170,l=52,r=W-8,tp=10,b=H-22,roll=M.map((_,i)=>i<11?null:pmvWin(s,i,12));
+  const vals=roll.filter(v=>v!=null);const svg=obsSvg(W,H,'순이동 추이');if(!vals.length)return svg;
+  let lo=Math.min(0,...vals),hi=Math.max(0,...vals);const pad=(hi-lo)*0.06||1;lo-=pad;hi+=pad;
+  const X=i=>l+i/(M.length-1)*(r-l),Y=v=>tp+(hi-v)/(hi-lo)*(b-tp);
+  obsMk(svg,'line',{x1:l,x2:r,y1:Y(0),y2:Y(0),stroke:'#98a2b3','stroke-width':1});
+  for(let i=0;i<M.length;i++)if(M[i].endsWith('01')&&(+M[i].slice(0,4))%2===0){obsMk(svg,'text',{x:X(i),y:H-6,'font-size':10,'text-anchor':'middle',fill:'#667085'},M[i].slice(0,4))}
+  for(const v of [hi-pad,lo+pad])obsMk(svg,'text',{x:l-4,y:Y(v)+3,'font-size':10,'text-anchor':'end',fill:'#667085'},pmvFmt(v));
+  let d='';roll.forEach((v,i)=>{if(v==null)return;d+=(d?'L':'M')+X(i).toFixed(1)+','+Y(v).toFixed(1)});
+  obsMk(svg,'path',{d,fill:'none',stroke:'#0f2742','stroke-width':1.6});
+  obsMk(svg,'line',{x1:X(t),x2:X(t),y1:tp,y2:b,stroke:'#d03b3b','stroke-dasharray':'3 3'});
+  if(roll[t]!=null)obsMk(svg,'text',{x:Math.min(X(t)+4,r-60),y:tp+10,'font-size':11,fill:'#d03b3b'},pmvFmt(roll[t]));
+  return svg;
+}
+function pmvHeat(M,AL,rows,t){
+  const W=720,rowH=12,l=64,r=W-6,tp=4,H=tp+rows.length*rowH+18,cw=(r-l)/M.length;
+  const svg=obsSvg(W,H,'나이별 순이동 색표');const all=rows.flat().filter(v=>v!=null).map(Math.abs).sort((a,b)=>a-b);
+  const mx=all[Math.floor(all.length*0.98)]||1;
+  rows.forEach((row,a)=>{obsMk(svg,'text',{x:l-4,y:tp+a*rowH+rowH-3,'font-size':9,'text-anchor':'end',fill:'#475467'},(AL[a]||'').replace(/\s/g,''));
+    row.forEach((v,i)=>{if(v==null)return;const k=Math.min(1,Math.abs(v)/mx);
+      const c=obsMix('#f2f4f7',v>=0?'#d03b3b':'#2563c9',k);const rc=obsMk(svg,'rect',{x:l+i*cw,y:tp+a*rowH,width:cw+0.3,height:rowH-1,fill:c});
+      obsMk(rc,'title',{},`${(AL[a]||'').replace(/\s/g,'')} ${pmvYm(M[i])} 순이동 ${pmvFmt(v)}명`)})});
+  for(let i=0;i<M.length;i++)if(M[i].endsWith('01')&&(+M[i].slice(0,4))%2===0)obsMk(svg,'text',{x:l+i*cw,y:H-5,'font-size':9,fill:'#667085'},M[i].slice(0,4));
+  obsMk(svg,'rect',{x:l+t*cw-0.5,y:tp-1,width:cw+1,height:rows.length*rowH+1,fill:'none',stroke:'#101828','stroke-width':1});
+  return svg;
+}
+async function pmvFlows(focus,t,w,nameOf){
+  const wrap=rateEl('div','pmv-rank');
+  const bars=(title,list,cls,signed)=>{const col=rateEl('div','pmv-rank-col');col.append(rateEl('h4',null,title));
+    const mx=Math.max(...list.map(x=>Math.abs(x.v)),1);
+    for(const x of list){const row=rateEl('div','pmv-bar');const f=rateEl('span','pmv-fill '+(cls||(x.v>=0?'up':'dn')));f.style.width=(Math.abs(x.v)/mx*100).toFixed(1)+'%';
+      row.append(f,rateEl('span','pmv-lab',x.n),rateEl('span','pmv-val',(signed?pmvFmt(x.v):Math.round(x.v).toLocaleString('ko-KR'))+(x.net!=null?` (순 ${pmvFmt(x.net)})`:'')));col.append(row)}
+    if(!list.length)col.append(rateEl('p','rmap-note','자료 없음'));return col};
+  if(!focus){                                                       // 전국: 시도 → 수도권 순유입
+    const O=await pmvGet('od_sido.json');if(!O?.flows)return rateEl('p','rmap-note','흐름 자료 없음');
+    const list=Object.keys(O.names).filter(c=>!PMV_CAP.includes(c)).map(c=>{let inn=0,out=0;for(const k of PMV_CAP){inn+=pmvWin(O.flows[c]?.[k],t,w)||0;out+=pmvWin(O.flows[k]?.[c],t,w)||0}return {n:O.names[c],v:inn-out,net:null}}).sort((a,b)=>b.v-a.v);
+    wrap.append(bars('수도권으로 순유입(그 시도 → 수도권 − 수도권 → 그 시도)',list,null,true));return wrap;
+  }
+  const F=await pmvGet('od/'+focus+'.json');if(!F?.in)return rateEl('p','rmap-note','흐름 자료 없음');
+  const side=k=>{const P=F[k].partners;const l=Object.keys(P).map(p=>({p,n:String(F.names?.[p]||p).replace(/\s+/g,''),v:pmvWin(P[p],t,w)||0}));l.push({p:'',n:'그 밖',v:pmvWin(F[k].rest,t,w)||0});return l};
+  const inn=side('in'),out=side('out'),om=new Map(out.map(x=>[x.p,x.v])),im=new Map(inn.map(x=>[x.p,x.v]));
+  for(const x of inn)x.net=x.p&&om.has(x.p)?x.v-om.get(x.p):null;
+  for(const x of out)x.net=x.p&&im.has(x.p)?im.get(x.p)-x.v:null;
+  const fmtN=x=>({...x,n:x.p&&x.p.length===5&&x.p.slice(0,2)!==focus.slice(0,2)?nameOf(x.p):x.n});
+  wrap.append(bars('들어온 곳',inn.filter(x=>x.p).sort((a,b)=>b.v-a.v).slice(0,10).concat(inn.filter(x=>!x.p)).map(fmtN),'up'),
+              bars('나간 곳',out.filter(x=>x.p).sort((a,b)=>b.v-a.v).slice(0,10).concat(out.filter(x=>!x.p)).map(fmtN),'dn'));
+  return wrap;
+}
 const PMAP_CAT='pmap:pop';
 const isPmap=c=>String(c).startsWith('pmap:');
 state.pmap={path:[],idx:null,revision:0};
