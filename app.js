@@ -827,6 +827,7 @@ function renderMetricBar(){
     b.className=state.realtyMetric===k?'active':'';
     b.addEventListener('click',()=>{
       state.realtyMetric=k;
+      {const O=state.obs;for(const m of [O.series,O.prep,O.stat])for(const key of [...m.keys()])if(key.startsWith('realty:'))m.delete(key)}   // 지표가 바뀌면 부동산 σ 띠 자료를 모두 새로 (D-관측소-261208-2, agy 검토 반영)
       renderTiles();renderSelected();
       if(state.sel.kind==='realty')loadItem(currentItem());
     });
@@ -1702,7 +1703,7 @@ function renderInc(){
   for(const lab of T.split){
     const s=M.series?.[lab];if(!s?.length)continue;
     const [d,v]=s[s.length-1];const back=T.freq==='Q'?4:1;const old=s.length>back?s[s.length-1-back][1]:null;
-    const ch=old?((v/old-1)*100):null;
+    const ch=Number.isFinite(v)&&Number.isFinite(old)&&old!==0?((v/old-1)*100):null;   // 빈 값이면 변동률 없음 (D-관측소-261208-2)
     const c=rateEl('div','inc-tile');c.style.borderTopColor=INC_COLORS[lab]||'#999';
     c.append(rateEl('small',null,lab),rateEl('b',null,incFmt(v,unit)),rateEl('span',ch==null?'':ch>=0?'up':'down',ch==null?incPeriod(d,T.freq):`${incPeriod(d,T.freq)} · 1년 전 대비 ${ch>=0?'+':''}${ch.toFixed(1)}%`));
     grid.appendChild(c);
@@ -2660,7 +2661,7 @@ function oilRibbon(wrap,D,prod){
   obsMk(svg,'text',{x:X(nat.length-1)-4,y:Y(e[1])+14,class:'oil-lab','text-anchor':'end'},`전국 ${won(e[1])}`);
   const step=(r-l)/Math.max(1,nat.length-1);
   nat.forEach(([d,v],i)=>{const g=obsMk(svg,'rect',{x:X(i)-step/2,y:t,width:step,height:b-t,fill:'transparent'});
-    obsMk(g,'title',{},`${mdText(d)} 전국 ${won(v)}원`+(bnd[i]?` · 상표 ${won(bnd[i][0])}~${won(bnd[i][1])}`:'')+(area?` · ${OIL_AREAS[state.oil.area]?.[0]} ${won(oilAt(area,d)||0)}`:''))});
+    obsMk(g,'title',{},`${mdText(d)} 전국 ${won(v)}원`+(bnd[i]?` · 상표 ${won(bnd[i][0])}~${won(bnd[i][1])}`:'')+(area&&Number.isFinite(oilAt(area,d))?` · ${OIL_AREAS[state.oil.area]?.[0]} ${won(oilAt(area,d))}`:''))});
   wrap.append(svg);
 }
 function oilTiles(wrap,D,prod,natLast,lastDate){
@@ -3183,7 +3184,10 @@ function miniFill(grid,items){
 }
 
 async function refresh(){
-  state.rmap.cache.clear();state.pmap.idx=null;          // 네모 지도 자료도 새로 받는다
+  state.rmap.cache.clear();state.pmap.idx=null;
+  {const O=state.obs;O.series.clear();O.prep.clear();O.stat.clear();O.stocks=undefined}   // 관측 보고·유가·재정·양국·남북·검색 자료도 새로 받는다 (D-관측소-261208-2)
+  state.oil.data=null;state.oil.loading=null;state.fiscal.data=null;state.fiscal.loading=null;state.fiscal.settle=null;state.gdelt.data={};
+  state.korea.budget=null;state.korea.acts=null;state.korea.family=null;SEARCH.idx=null;SEARCH.places=null;SEARCH.entries=null;SEARCH.loading=null;          // 네모 지도 자료도 새로 받는다
   state.rates.loading=null;state.rates.rank=null;state.rates.amounts=null;state.rates.series.clear();state.inc.loaded=false;state.tmap.map=undefined;state.smap.latest=null;state.smap.sec=undefined;         // 예금·대출 금리 순위·그래프 자료도 새로
   const button=id('refresh-button');button.disabled=true;button.classList.add('busy');id('refresh-text').textContent='확인 중…';
   const names=['fx','market','etf','fred','ecos','fsc','worldbank','china','pop','customs','deposit','krx','realty','finlife','kamis'];
@@ -3375,10 +3379,10 @@ function renderOtherStatus(){
   const items=itemsOf(state.cat);
   const kinds=[...new Set(items.map(i=>i.kind))];
   const s=kinds.map(k=>state[k]).filter(Boolean);
-  const t=inKorea(s.map(x=>x.generated_at).sort().pop(),true);
+  const last=s.map(x=>x.generated_at).filter(Boolean).sort().pop(),t=last?inKorea(last,true):'—';   // 빈 시각은 빼고 (D-관측소-261208-2)
   const ok=items.filter(i=>state[i.kind]?.items?.[i.id]?.last).length;
   const errs=s.reduce((a,x)=>a+(x.errors?.length||0),0);
-  setTop(s.map(x=>x.generated_at).sort().pop(),`${ok}/${items.length} 항목 · ${t} 수집`,ok===items.length);
+  setTop(last,`${ok}/${items.length} 항목 · ${t} 수집`,ok===items.length);
   id('footer-updated').textContent=`마지막 수집 실행 ${t}`;
   showNotice(ok===items.length?'':`지표 수집 ${ok}/${items.length}종 성공${errs?` · 오류 ${errs}건`:''}`);
 }
@@ -4475,7 +4479,7 @@ async function renderFood(focus){
   picker.value=String(week);
   const setWeek=(value,target)=>{S.week=value;renderFood(target);};
   picker.addEventListener('change',()=>setWeek(Number(picker.value),'week'));
-  title.append(picker);controls.append(title,rateEl('p','rmap-note','전국 평균 소매 · '+source.day+' 공시'));
+  title.append(picker);controls.append(title,rateEl('p','rmap-note','전국 평균 소매 · '+(source?.day||source?.generated_at?.slice(0,10)||'—')+' 공시'));
   panel.append(controls);
   const overview=rateEl('div','food-overview'),detail=rateEl('div','food-detail');
   panel.append(overview,detail);
@@ -4737,7 +4741,8 @@ function pmapTone(p){return p==null?'rc-na':p>=2?'rc-up2':p>=0.5?'rc-up1':p>-0.5
 function popText(v,unit='명'){if(v==null)return '—';const t=v>=10000?`${(v/10000).toFixed(1)}만`:Math.round(v).toLocaleString('ko-KR');return unit?`${t} ${unit}`:t}
 function pmapStat(row){                               // [이름, 인구, 세대, 전달 인구, 1년 전 인구, …]
   if(!row)return null;
-  return {nm:row[0],p:row[1],h:row[2],yoy:row[4]?(row[1]/row[4]-1)*100:null,mom:row[3]?(row[1]/row[3]-1)*100:null};
+  const rel=(a,b)=>Number.isFinite(a)&&Number.isFinite(b)&&b!==0?(a/b-1)*100:null;   // 빈 값이면 -100%·NaN 대신 null (D-관측소-261208-2)
+  return {nm:row[0],p:row[1],h:row[2],yoy:rel(row[1],row[4]),mom:rel(row[1],row[3])};
 }
 function ymText(ym){return ym?`${ym.slice(0,4)}년 ${+ym.slice(4)}월`:''}
 async function renderPmap(){
@@ -5162,7 +5167,10 @@ function searchGo(ref){
     if(state.cat===RMAP_CAT)renderTiles();else selectCategory(RMAP_CAT);
   }else if(ref.t==='pop'){state.pmap.path=ref.path;if(state.cat===PMAP_CAT)renderTiles();else selectCategory(PMAP_CAT)}
   else if(ref.t==='inst')selectCategory(PRODUCT_CAT);
-  else if(ref.t==='stock'){selectCategory(categories().some(c=>c.id==='지수')?'지수':FX_CAT);showNotice(`${ref.name}(${ref.id}): 주식 화면은 준비 중입니다. 금융위원회 시세를 모으는 대로 '금융 시장 › 주식'에 나옵니다.`)}
+  else if(ref.t==='stock'){                         // 주식 화면으로 (D-관측소-261208-2)
+    if(!categories().some(c=>c.id===SMAP_CAT)){selectCategory(FX_CAT);showNotice(`${ref.name}(${ref.id}): 주식 시세 자료를 읽지 못했습니다.`)}
+    else{selectCategory(SMAP_CAT);if((state.fsc?.stock_detail||[]).includes(ref.id))selectItem(stockItem(ref.id));else showNotice(`${ref.name}(${ref.id}): 이 종목은 일별 그래프를 아직 만들지 않았습니다.`)}
+  }
   window.scrollTo({top:0,behavior:'smooth'});
 }
 function searchClose(){const w=id('search');w.classList.remove('open');id('search-results').hidden=true;id('search-input').value='';id('search-input').blur()}

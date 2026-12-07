@@ -1,6 +1,6 @@
 // v0.2: network-first. The cache is only an offline fallback, so an updated
 // app.js / styles.css reaches the phone on the next online visit.
-const CACHE = 'fx-dashboard-v3';
+const CACHE = 'fx-dashboard-v4';   // v4: 자료 파일은 캐시하지 않음 (D-관측소-261208-2)
 const SHELL = ['./', './index.html', './styles.css', './app.js', './assets/icon.svg', './manifest.webmanifest'];
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)));
@@ -14,6 +14,9 @@ self.addEventListener('fetch', (event) => {
   const req = event.request;
   const url = new URL(req.url);
   if (req.method !== 'GET' || url.origin !== self.location.origin) return;
+  // 화면 파일만 캐시한다. 자료 저장소(market-stats-data)와 data/ 는 크고 자주 바뀌므로 그냥 통과 (D-관측소-261208-2)
+  const scope = new URL(self.registration.scope).pathname;
+  if (!url.pathname.startsWith(scope) || url.pathname.startsWith(scope + 'data/')) return;
   // One last-good copy per file, not one copy per cache-busting query (?v=...).
   url.search = '';
   const key = url.href;
