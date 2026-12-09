@@ -217,6 +217,7 @@ function categories(){
   add({id:POP_AGE_CAT,label:'인구 구조',group:'pop'});
   add({id:PMAP_CAT,label:'월별 인구·세대',group:'pop'});
   add({id:POP_MOVE_CAT,label:'인구 이동',group:'pop'});
+  add({id:BASKET_CAT,label:'장바구니',group:'price'});           // 생활 물가 다섯 메뉴를 합침 (12-09)
   add({id:OIL_CAT,label:'유가',group:'price'});                 // 오피넷 (D-관측소-261202-2)
   add({id:FISCAL_CAT,label:'재정',group:'kr'});               // 열린재정
   add({id:GDELT_CAT,label:'양국 관계',group:'intl'});         // GDELT (12-04)
@@ -228,7 +229,7 @@ function categories(){
       if(RATE_GROUPS.includes(name)||name===PRODUCT_GROUP)continue;
       if(name==='한국 채권'){add({id:'macro:'+name,label:name,group:'fin'});continue}
       if(name==='한국 주가지수(금융위)'){add({id:'macro:'+name,label:'국내 지수',group:'fin'});continue}
-      if(name.startsWith('생활 물가 ')){add({id:'macro:'+name,label:name.slice(6),group:'price'});continue}   // 생활 물가 (KAMIS, 2026-11-27)
+      if(name.startsWith('생활 물가 ')){add({id:'macro:'+name,label:name.slice(6),group:'price',hidden:true});continue}   // 장바구니로 합침(12-09), 주차 비교 화면으로만 열림   // 생활 물가 (KAMIS, 2026-11-27)
       if(name.startsWith('국제 ')){add({id:'macro:'+name,label:name.slice(3),group:'intl'});continue}   // FRED 원자재·달러, 세계은행
       if(TRADE_GROUPS[name]){add({id:'macro:'+name,label:TRADE_GROUPS[name],group:'trade',hidden:true});continue}   // 무역·투자 대분류 (2026-11-26)
       add({id:'macro:'+name,label:name.replace(/^(한국|미국|중국) /,''),group:MACRO_GROUP[kind]});
@@ -258,7 +259,7 @@ const TRADE_SCREENS=[
 const GROUPS=[['home','관측 보고'],['intl','국제 경제'],['us','미국 경제'],['cn','중국 경제'],['kr','한국 경제'],['income','소득·자산'],['fin','금융 시장'],['pop','인구 동향'],['realty','부동산 시장'],['price','생활 물가'],['trade','무역·투자']];
 function groupOf(cat){return categories().find(c=>c.id===cat)?.group||'intl'}
 // 중분류는 가나다 순으로 늘어놓는다
-const SUB_ORDER={pop:['pop:age','pmap:pop','pop:move'],income:['inc:hh','inc:assets','inc:region','inc:earned'],price:['macro:생활 물가 채소','macro:생활 물가 과일','macro:생활 물가 곡물','macro:생활 물가 축산','macro:생활 물가 수산','price:oil'],realty:['rmap:price','hub:supply','hub:stock'],trade:TRADE_SCREENS.map(screen=>screen.id)};
+const SUB_ORDER={pop:['pop:age','pmap:pop','pop:move'],income:['inc:hh','inc:assets','inc:region','inc:earned'],price:['price:basket','macro:생활 물가 채소','macro:생활 물가 과일','macro:생활 물가 곡물','macro:생활 물가 축산','macro:생활 물가 수산','price:oil'],realty:['rmap:price','hub:supply','hub:stock'],trade:TRADE_SCREENS.map(screen=>screen.id)};
 function subsOf(group){const first={realty:RMAP_CAT,pop:POP_AGE_CAT}[group];const ord=SUB_ORDER[group];
   return categories().filter(c=>c.group===group&&!c.hidden).sort((a,b)=>ord?ord.indexOf(a.id)-ord.indexOf(b.id):first?(a.id===first?-1:b.id===first?1:0):a.label.localeCompare(b.label,'ko'))}
 const lastSub={};                                     // 묶음마다 마지막으로 본 세부 범주 (이번 방문 동안만)
@@ -467,7 +468,7 @@ function selectCategory(cat){
   if(!categories().some(c=>c.id===cat))cat=HOME_CAT;
   state.cat=cat;state.expanded=false;lastSub[groupOf(cat)]=cat;state.realtySido=null;
   renderCategories();renderStatus();renderEtf();
-  if(cat===RATE_CAT||cat===PRODUCT_CAT||isFood(cat)){renderTiles();return}
+  if(cat===RATE_CAT||cat===PRODUCT_CAT||isFood(cat)||cat===BASKET_CAT){renderTiles();return}
   const items=itemsOf(cat);
   if(items.length && !items.some(i=>i.kind===state.sel.kind&&i.id===state.sel.id))selectItem(items[0]);
   else renderTiles();
@@ -595,14 +596,15 @@ function renderTiles(){
   id('home-changes').hidden=state.cat!==HOME_CAT;
   const moves=state.cat===POP_MOVE_CAT;
   id('pop-move-section').hidden=!moves;
-  const food=isFood(state.cat);
+  const basket=state.cat===BASKET_CAT,food=isFood(state.cat)||basket;   // 장바구니도 food-section 에 그림 (12-09)
   id('food-section').hidden=!food;
   if(food){
     for(const section of ['rmap-section','pmap-section','combo-section','hub-section','smap-section','inc-section','rate-section','tmap-section','korea-section','pop-age-section','oil-section','fiscal-section','gdelt-section','wdi-section'])id(section).hidden=true;
     document.querySelector('.target-panel').hidden=true;id('currency-grid').hidden=true;
     renderMetricBar();id('list-more').hidden=true;id('list-unit').hidden=true;
-    id('list-title').textContent='생활 물가 · '+state.cat.slice(FOOD_PREFIX.length);
+    id('list-title').textContent='생활 물가 · '+(basket?'장바구니':state.cat.slice(FOOD_PREFIX.length)+' 주차 비교');
     id('list-desc').textContent='';
+    if(basket){renderBasket();return}
     renderFood();return;
   }
   const relations=state.cat===KOREA_CAT, ages=state.cat===POP_AGE_CAT, oil=state.cat===OIL_CAT, fiscal=state.cat===FISCAL_CAT, rel=state.cat===GDELT_CAT, wdi=state.cat===WDI_CAT;
@@ -2359,7 +2361,7 @@ function obsOpen(p){
   if(p.kind==='pop'){state.pmap.path=/^pop_\d\d$/.test(p.id)?[p.id.slice(4)]:[];selectCategory(PMAP_CAT);window.scrollTo({top:0,behavior:'smooth'});return}
   const m=state[p.kind]?.items?.[p.id];if(!m)return;
   const cat=catOfSel(p.kind,p.id);
-  if(isFood(cat)){state.food.selected[cat]=p.id;selectCategory(cat);window.scrollTo({top:0,behavior:'smooth'});return}
+  if(isFood(cat)){state.basket.sel=p.id;state.basket.filter='전체';selectCategory(BASKET_CAT);window.scrollTo({top:0,behavior:'smooth'});return}   // 장바구니에서 그 품목
   if(cat===PRODUCT_CAT){                                     // 예금은행 평균 금리: 금융상품 화면을 같은 상품 종류로 연다(평균 계열 그래프는 그 화면에 없음)
     const type={bank_dep_time:'dep',bank_dep_installment:'sav',bank_loan_mort:'mort',bank_loan_rent:'rent',bank_loan_credit:'credit'}[p.id]
       ||(/_(dep|sav)(?:6|12|24)_/.exec(p.id)?.[1])||(/loan/.test(p.id)?'mort':'dep');
@@ -3284,6 +3286,118 @@ async function wdiDetail(wrap){
     if(log)obsMk(svg,'text',{x:l,y:t+2,class:'obs-ax','text-anchor':'start'},'로그 축');
   }
   area.append(svg);
+}
+
+// ===== 생활 물가 › 장바구니 (D-관측소-261209-2): 실제 가격 중심 =====
+// 판: 품목 칸(색 = 평년 대비), 이번 주 오르내림, 품목 자세히(소매·도매 선과 그 사이 띠, 평년 점선)
+const BASKET_CAT='price:basket';
+const BASKET_GROUPS=['채소','과일','곡물','축산','수산'];
+state.basket={sel:null,filter:'전체',sort:'avg',series:new Map()};
+const bWon=v=>Number.isFinite(v)?Math.round(v).toLocaleString('ko-KR')+'원':'—';
+const bPct=v=>Number.isFinite(v)?(v>0?'+':v<0?'−':'±')+Math.abs(v).toFixed(1)+'%':'—';
+function bRef(ref,prefix){const k=Object.keys(ref||{}).find(x=>x.startsWith(prefix));const v=k?ref[k]:null;return Number.isFinite(v)&&v>0?v:null}
+function bUnitQty(u){const m=/^([\d.]+)\s*(kg|g|개|포기|마리|구)?/.exec(String(u||''));if(!m)return null;let q=Number(m[1]),t=m[2]||'';if(t==='kg'){q*=1000;t='g'}return {q,t}}
+function basketItems(rowsOf){
+  return Object.entries(state.kamis?.items||{}).map(([id,m])=>{
+    // 주말처럼 KAMIS 가 평년·1주 전 값을 안 낸 날은 가격 줄에서 계산: 1주 전은 7일 전 값, 평년이 없으면 1년 전 값과 견줌(basis 로 표시)
+    const rows=rowsOf?.(id),last=m.last?.[1],date=m.last?.[0];
+    const avg=bRef(m.ref,'일평년'),wk=bRef(m.ref,'1주일전')??bBack(rows,date,7,4),yAgo=avg?null:bBack(rows,date,365,10),base=avg??yAgo;
+    return {id,m,name:m.name,group:String(m.group||'').replace('생활 물가 ',''),last,date,avg,wk,yAgo,basis:avg?'평년':yAgo?'1년 전':'평년',
+      vsAvg:last&&base?(last/base-1)*100:null,wk1:last&&wk?(last/wk-1)*100:null};
+  }).filter(x=>Number.isFinite(x.last));
+}
+function bBack(rows,date,days,tol){if(!rows?.length||!date)return null;const t=obsT(date)-days*OBS_DAY;let v=null,vt=null;for(const [d,x] of rows){const dt=obsT(d);if(dt<=t){v=x;vt=dt}else break}return v!=null&&t-vt<=tol*OBS_DAY?v:null}
+async function basketSeries(key){
+  const B=state.basket;if(B.series.has(key))return B.series.get(key);
+  const p=rmapGet(`./data/kamis/${key}.json`).then(d=>Array.isArray(d?.daily)?d.daily.filter(r=>Number.isFinite(r?.[1])):null);
+  B.series.set(key,p);return p;
+}
+function basketColor(v){if(!Number.isFinite(v))return ['#f2f4f7','#101828'];const a=Math.min(1,Math.abs(v)/30);return [obsMix('#f2f4f7',v>=0?'#d03b3b':'#2563c9',a*0.85),a>0.55?'#fff':'#101828']}
+async function renderBasket(){
+  const box=id('food-section'),B=state.basket,ids=Object.keys(state.kamis?.items||{});
+  if(ids.length&&!B.rows){box.replaceChildren(rateEl('p','rmap-note','생활 물가 자료를 불러오는 중…'));   // 1주·1년 전 계산에 가격 줄이 필요해 먼저 받음(30개 약 150KB)
+    const got=await Promise.all(ids.map(k=>basketSeries(k)));B.rows=new Map(ids.map((k,i)=>[k,got[i]]));if(state.cat!==BASKET_CAT)return}
+  const all=basketItems(k=>B.rows?.get(k));
+  box.replaceChildren();
+  if(!all.length){box.append(rateEl('p','rate-empty','게시된 생활 물가 자료가 없습니다.'));return}
+  const items=all.filter(x=>B.filter==='전체'||x.group===B.filter);
+  if(!B.sel||!all.some(x=>x.id===B.sel))B.sel=[...all].sort((a,b)=>Math.abs(b.vsAvg??0)-Math.abs(a.vsAvg??0))[0].id;
+  const head=rateEl('div','basket-head');
+  head.append(rateBtns([['전체','전체'],...BASKET_GROUPS.map(g=>[g,g])],B.filter,v=>{B.filter=v;renderBasket()}));
+  head.append(rateBtns([['avg','평년 대비'],['wk','1주 변화'],['group','분류']],B.sort,v=>{B.sort=v;renderBasket()}));
+  const day=state.kamis?.day||all[0].date;
+  head.append(rateEl('span','basket-asof',`KAMIS 전국 평균 소매가격 · ${String(day).slice(5).replace('-','.')} 기준`));
+  box.append(head);
+  const top=rateEl('div','basket-top'),board=rateEl('div','basket-board'),movers=rateEl('div','basket-movers');top.append(board,movers);box.append(top);
+  const sorted=[...items].sort(B.sort==='wk'?(a,b)=>(b.wk1??-1e9)-(a.wk1??-1e9):B.sort==='group'?(a,b)=>BASKET_GROUPS.indexOf(a.group)-BASKET_GROUPS.indexOf(b.group)||a.name.localeCompare(b.name,'ko'):(a,b)=>(b.vsAvg??-1e9)-(a.vsAvg??-1e9));
+  board.append(rateEl('h3','rate-h','품목 칸 · 색 = 평년 가격 대비(평년 값이 없는 날은 1년 전 대비) · 빨강 비쌈 · 파랑 쌈'));
+  const grid=rateEl('div','basket-grid');board.append(grid);
+  let lastG='';
+  for(const x of sorted){
+    if(B.sort==='group'&&x.group!==lastG){lastG=x.group;grid.append(rateEl('div','basket-glabel',x.group))}
+    const [bg,fg]=basketColor(x.vsAvg),t=rateEl('button','basket-tile'+(x.id===B.sel?' on':''));t.type='button';
+    t.style.background=bg;t.style.color=fg;
+    t.append(rateEl('span','basket-name',x.name),rateEl('strong','basket-price',bWon(x.last)),
+      rateEl('span','basket-line',`${x.basis} ${bPct(x.vsAvg)} · 1주 ${bPct(x.wk1)}`));
+    const sp=rateEl('span','basket-spark');sp.dataset.key=x.id;t.append(sp);
+    t.title=`${x.name} ${bWon(x.last)} (${x.date}) · ${x.basis} ${bWon(x.avg??x.yAgo)} 대비 ${bPct(x.vsAvg)} · 1주 전 ${bWon(x.wk)} 대비 ${bPct(x.wk1)}`;
+    t.addEventListener('click',()=>{B.sel=x.id;renderBasket()});grid.append(t);
+  }
+  basketMovers(movers,items);
+  const det=rateEl('section','basket-detail');box.append(det);basketDetail(det,all.find(x=>x.id===B.sel));
+  box.append(rateEl('p','rmap-note','자료: KAMIS 농산물유통정보(한국농수산식품유통공사), 전국 평균 소매·도매 가격(원). 평년은 KAMIS 가 공시하는 같은 날 평년 가격(최근 5년 중 최고·최저를 뺀 3년 평균)입니다. 품목마다 규격이 다르니 칸 이름의 규격을 보세요. 과거 가격(2016년~)·외식비·가공식품·공공요금은 자료 부문에 건의했습니다(S-관측소-261209-1).'));
+  for(const x of items)basketSeries(x.id).then(rows=>{const sp=grid.querySelector(`.basket-spark[data-key="${x.id}"]`);if(!sp||!rows?.length)return;
+    const vs=rows.slice(-260).map(r=>r[1]),a=Math.min(...vs),z=Math.max(...vs),s=obsSvg(100,20,x.name+' 최근 1년');
+    obsMk(s,'path',{d:vs.map((v,i)=>(i?'L':'M')+(i/(vs.length-1||1)*98+1).toFixed(1)+','+(18-(z>a?(v-a)/(z-a):0.5)*16).toFixed(1)).join(''),fill:'none',stroke:'currentColor','stroke-width':1.2,opacity:0.85});
+    sp.replaceChildren(s)});
+}
+function basketMovers(wrap,items){
+  const list=items.filter(x=>Number.isFinite(x.wk1)).sort((a,b)=>b.wk1-a.wk1),up=list.filter(x=>x.wk1>0).slice(0,5),dn=list.filter(x=>x.wk1<0).slice(-5).reverse();
+  wrap.append(rateEl('h3','rate-h','이번 주 오르내림 · 1주 전 대비'));
+  if(!up.length&&!dn.length){wrap.append(rateEl('p','rmap-note','1주 전 가격이 있는 품목이 없습니다.'));return}
+  const mx=Math.max(...[...up,...dn].map(x=>Math.abs(x.wk1)),1);
+  const row=(x)=>{const r=rateEl('button','basket-mover');r.type='button';const bar=rateEl('span','basket-mbar '+(x.wk1>=0?'up':'dn'));bar.style.width=(Math.abs(x.wk1)/mx*100).toFixed(0)+'%';
+    const track=rateEl('span','basket-mtrack');track.append(bar);r.append(rateEl('span','basket-mname',x.name.replace(/\s*\(.*$/,'')),track,rateEl('b',x.wk1>=0?'up':'down',bPct(x.wk1)));
+    r.addEventListener('click',()=>{state.basket.sel=x.id;renderBasket()});return r};
+  if(up.length){wrap.append(rateEl('h4',null,'오름'));for(const x of up)wrap.append(row(x))}
+  if(dn.length){wrap.append(rateEl('h4',null,'내림'));for(const x of dn)wrap.append(row(x))}
+}
+async function basketDetail(wrap,x){
+  if(!x)return;const B=state.basket,m=x.m;
+  const head=rateEl('div','basket-dhead');head.append(rateEl('h3','rate-h',`${x.name} · 최근 1년 소매·도매 가격`));
+  const wk=rateEl('button','obs-chip','주차 비교 보기');wk.type='button';
+  wk.addEventListener('click',()=>{const cat='macro:'+macroGroup(m);state.food.selected[cat]=x.id;selectCategory(cat)});head.append(wk);wrap.append(head);
+  const info=rateEl('p','oil-summary','');wrap.append(info);const area=rateEl('div',null);wrap.append(area);
+  const [ret,whs]=await Promise.all([basketSeries(x.id),basketSeries(x.id+'_w')]);
+  if(state.cat!==BASKET_CAT||B.sel!==x.id)return;
+  if(!ret?.length){area.append(rateEl('p','rmap-note','소매 가격 자료를 불러오지 못했습니다.'));return}
+  // 규격: 요약에 없으면(주말 공시) 품목 이름 끝 괄호(예: "(20kg)")와 도매 파일의 unit("원/20kg")에서 읽음
+  const wf=await rmapGet(`./data/kamis/${x.id}_w.json`),nameUnit=(/\(([^()]*)\)\s*$/.exec(x.name)||[])[1];
+  const ru=bUnitQty(m.retail_unit||nameUnit||m.kind),wu=bUnitQty(m.wholesale?.unit||String(wf?.unit||'').replace(/^원\//,'')||m.wholesale?.kind);
+  let factor=null;if(ru&&wu&&ru.t===wu.t&&wu.q>0)factor=ru.q/wu.q;   // 도매 규격을 소매 규격으로 환산
+  const w=factor&&whs?.length?whs.map(([d,v])=>[d,v*factor]):null;
+  const end=obsT(ret.at(-1)[0]),from=end-366*OBS_DAY,R=ret.filter(r=>obsT(r[0])>=from),Wh=(w||[]).filter(r=>obsT(r[0])>=from);
+  const avg=x.avg,yAgo=bRef(m.ref,'1년전')||(m.year_ago?.[1]??null);
+  const vals=[...R.map(r=>r[1]),...Wh.map(r=>r[1]),avg].filter(Number.isFinite);let lo=Math.min(...vals),hi=Math.max(...vals);const pad=(hi-lo)*0.08||hi*0.05||1;lo=Math.max(0,lo-pad);hi+=pad;
+  const Wd=Math.max(320,Math.min(980,area.clientWidth||wrap.clientWidth||640)),mob=Wd<560,H=mob?220:260,l=mob?52:64,r=Wd-(mob?60:90),t=12,b=H-22;
+  const X=d=>l+(obsT(d)-from)/(end-from)*(r-l),Y=v=>t+(hi-v)/(hi-lo)*(b-t);
+  const svg=obsSvg(Wd,H,`${x.name} 최근 1년 소매·도매 가격`);
+  for(let k=0;k<=4;k++){const v=lo+(hi-lo)*k/4;obsMk(svg,'line',{x1:l,x2:r,y1:Y(v),y2:Y(v),stroke:'#eef0f3'});obsMk(svg,'text',{x:l-5,y:Y(v)+4,class:'obs-ax','text-anchor':'end'},Math.round(v).toLocaleString('ko-KR'))}
+  for(let mth=0;mth<=12;mth+=mob?3:2){const dt=new Date(end);dt.setUTCMonth(dt.getUTCMonth()-mth,1);const tx=dt.getTime();if(tx>=from)obsMk(svg,'text',{x:l+(tx-from)/(end-from)*(r-l),y:H-6,class:'obs-ax'},String(dt.getUTCFullYear()).slice(2)+'.'+String(dt.getUTCMonth()+1).padStart(2,'0'))}
+  if(Wh.length){const wm=new Map(Wh);const pairs=R.filter(r=>wm.has(r[0])).map(r=>[r[0],r[1],wm.get(r[0])]);
+    if(pairs.length>1)obsMk(svg,'polygon',{points:[...pairs.map(p=>X(p[0]).toFixed(1)+','+Y(p[1]).toFixed(1)),...pairs.slice().reverse().map(p=>X(p[0]).toFixed(1)+','+Y(p[2]).toFixed(1))].join(' '),fill:'#e7f2ef'});
+    obsMk(svg,'path',{d:Wh.map((p,i)=>(i?'L':'M')+X(p[0]).toFixed(1)+','+Y(p[1]).toFixed(1)).join(''),fill:'none',stroke:'#0f766e','stroke-width':1.6})}
+  if(Number.isFinite(avg)){obsMk(svg,'line',{x1:l,x2:r,y1:Y(avg),y2:Y(avg),stroke:'#e8590c','stroke-dasharray':'5 4','stroke-width':1.4});obsMk(svg,'text',{x:r+4,y:Y(avg)+4,class:'oil-lab',fill:'#e8590c'},'평년 '+Math.round(avg).toLocaleString('ko-KR'))}
+  obsMk(svg,'path',{d:R.map((p,i)=>(i?'L':'M')+X(p[0]).toFixed(1)+','+Y(p[1]).toFixed(1)).join(''),fill:'none',stroke:'#0f2742','stroke-width':2,'stroke-linejoin':'round'});
+  const e=R.at(-1);obsMk(svg,'circle',{cx:X(e[0]),cy:Y(e[1]),r:4,fill:'#0f2742'});obsMk(svg,'text',{x:r+4,y:Y(e[1])-6,class:'oil-lab'},'소매 '+Math.round(e[1]).toLocaleString('ko-KR'));
+  if(Wh.length){const we=Wh.at(-1);obsMk(svg,'text',{x:r+4,y:Y(we[1])+14,class:'oil-lab',fill:'#0f766e'},'도매 '+Math.round(we[1]).toLocaleString('ko-KR'))}
+  const ya=R.find(p=>obsT(p[0])>=obsT(e[0])-365*OBS_DAY);if(ya)obsMk(svg,'circle',{cx:X(ya[0]),cy:Y(ya[1]),r:3.5,fill:'#fff',stroke:'#0f2742','stroke-width':1.5});
+  area.append(svg);
+  const lastW=Wh.length?Wh.at(-1)[1]:null,gap=lastW?(e[1]/lastW-1)*100:null;
+  info.textContent=`소매 ${bWon(e[1])} (${e[0]})`+(lastW?` · 도매 ${bWon(lastW)}(소매 규격 환산) · 소매가 도매보다 ${bPct(gap)}`:'')+` · ${x.basis} ${bWon(avg??x.yAgo)} 대비 ${bPct(x.vsAvg)}`+(avg&&yAgo?` · 1년 전 ${bWon(yAgo)}`:'');
+  const key=rateEl('div','obs-key');key.append(rateEl('span','basket-key-r','소매'),rateEl('span','basket-key-w','도매(규격 환산)'),rateEl('span','basket-key-band','소매·도매 차이'),rateEl('span','basket-key-avg','평년(점선)'));
+  if(!Wh.length)key.append(rateEl('span',null,whs?.length?'소매·도매 규격을 맞출 정보가 없어 도매 선은 뺌(주말 공시 등)':'도매 가격 없음'));
+  wrap.append(key);
 }
 
 async function refresh(){
