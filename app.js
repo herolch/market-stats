@@ -220,6 +220,7 @@ function categories(){
   add({id:OIL_CAT,label:'유가',group:'price'});                 // 오피넷 (D-관측소-261202-2)
   add({id:FISCAL_CAT,label:'재정',group:'kr'});               // 열린재정
   add({id:GDELT_CAT,label:'양국 관계',group:'intl'});         // GDELT (12-04)
+  add({id:WDI_CAT,label:'세계 비교',group:'intl'});           // 세계은행 WDI (12-09)
   for(const kind of MACRO){
     for(const m of Object.values(state[kind]?.items||{})){
       const name=macroGroup(m);
@@ -597,25 +598,25 @@ function renderTiles(){
   const food=isFood(state.cat);
   id('food-section').hidden=!food;
   if(food){
-    for(const section of ['rmap-section','pmap-section','combo-section','hub-section','smap-section','inc-section','rate-section','tmap-section','korea-section','pop-age-section','oil-section','fiscal-section','gdelt-section'])id(section).hidden=true;
+    for(const section of ['rmap-section','pmap-section','combo-section','hub-section','smap-section','inc-section','rate-section','tmap-section','korea-section','pop-age-section','oil-section','fiscal-section','gdelt-section','wdi-section'])id(section).hidden=true;
     document.querySelector('.target-panel').hidden=true;id('currency-grid').hidden=true;
     renderMetricBar();id('list-more').hidden=true;id('list-unit').hidden=true;
     id('list-title').textContent='생활 물가 · '+state.cat.slice(FOOD_PREFIX.length);
     id('list-desc').textContent='';
     renderFood();return;
   }
-  const relations=state.cat===KOREA_CAT, ages=state.cat===POP_AGE_CAT, oil=state.cat===OIL_CAT, fiscal=state.cat===FISCAL_CAT, rel=state.cat===GDELT_CAT;
-  id('oil-section').hidden=!oil;id('fiscal-section').hidden=!fiscal;id('gdelt-section').hidden=!rel;
+  const relations=state.cat===KOREA_CAT, ages=state.cat===POP_AGE_CAT, oil=state.cat===OIL_CAT, fiscal=state.cat===FISCAL_CAT, rel=state.cat===GDELT_CAT, wdi=state.cat===WDI_CAT;
+  id('oil-section').hidden=!oil;id('fiscal-section').hidden=!fiscal;id('gdelt-section').hidden=!rel;id('wdi-section').hidden=!wdi;
   id('korea-section').hidden=!relations;
   id('pop-age-section').hidden=!ages;
-  if(relations||ages||moves||oil||fiscal||rel){
+  if(relations||ages||moves||oil||fiscal||rel||wdi){
     for(const section of ['rmap-section','pmap-section','combo-section','hub-section','smap-section','inc-section','rate-section','tmap-section'])id(section).hidden=true;
     document.querySelector('.target-panel').hidden=true;
     id('currency-grid').hidden=true;
     renderMetricBar();id('list-more').hidden=true;id('list-unit').hidden=true;
-    id('list-title').textContent=relations?'한국 경제 · 남북':oil?'생활 물가 · 유가':fiscal?'한국 경제 · 재정':rel?'국제 경제 · 양국 관계':'인구 동향 · '+(ages?'인구 구조':'인구 이동');
+    id('list-title').textContent=relations?'한국 경제 · 남북':oil?'생활 물가 · 유가':fiscal?'한국 경제 · 재정':rel?'국제 경제 · 양국 관계':wdi?'국제 경제 · 세계 비교':'인구 동향 · '+(ages?'인구 구조':'인구 이동');
     id('list-desc').textContent='';
-    if(relations)renderKoreaRelations();else if(moves)renderPopMove();else if(ages)renderPopAge();else if(oil)renderOil();else if(fiscal)renderFiscal();else if(rel)renderGdelt();
+    if(relations)renderKoreaRelations();else if(moves)renderPopMove();else if(ages)renderPopAge();else if(oil)renderOil();else if(fiscal)renderFiscal();else if(rel)renderGdelt();else if(wdi)renderWdi();
     return;
   }
   id('tmap-section').hidden=!tm;
@@ -3181,6 +3182,108 @@ function miniFill(grid,items){
   const need=keys.filter(k=>!state.obs.series.has(k));if(!need.length)return;
   const cat=state.cat;
   obsLoad(need).then(()=>{if(state.cat===cat&&grid.isConnected)miniPaint(grid)});
+}
+
+// ===== 국제 경제 › 세계 비교 (WDI, D-관측소-261209-1) =====
+// ① 한국 위치 띠: 지표마다 나라 점, 한국 빨강, OECD·세계 마름모 ② 순위 사다리: 해마다 순위(값이 큰 순), "값" 단추로 값 선
+const WDI_CAT='intl:wdi';
+const WDI_GROUPS=[['성장·소득',['gdp_pc','gdp_pc_ppp','gdp','gdp_growth']],['인구',['population','pop_growth','age65','fertility','life_exp','urban']],
+  ['무역·투자',['trade_gdp','exports_gdp','fdi_in_gdp']],['노동·물가',['unemployment','lfp','inflation']],['사회·환경·재정',['gini','rd_gdp','gov_debt','co2_pc']]];
+const WDI_NAMES={KOR:'한국',USA:'미국',JPN:'일본',CHN:'중국',DEU:'독일',FRA:'프랑스',GBR:'영국',IND:'인도',IDN:'인도네시아',VNM:'베트남',OED:'OECD',WLD:'세계'};
+const WDI_AGG=new Set(['OED','WLD']);
+state.wdi={sum:undefined,sel:'gdp_pc',series:new Map(),mode:'rank'};
+function wdiFmt(it,v){
+  if(!Number.isFinite(v))return '—';const u=it?.unit||'';
+  if(u==='달러'||u==='국제달러')return v>=1e12?(v/1e12).toFixed(2)+'조 달러':Math.round(v).toLocaleString('ko-KR')+(u==='국제달러'?' 국제달러':' 달러');
+  if(it?.code==='SP.POP.TOTL'||u==='명'&&v>1e5)return v>=1e8?(v/1e8).toFixed(2)+'억 명':Math.round(v/1e4).toLocaleString('ko-KR')+'만 명';
+  if(u==='명')return v.toFixed(2)+'명';
+  if(u==='%')return v.toFixed(1)+'%';
+  if(u==='년')return v.toFixed(1)+'년';
+  if(u==='톤')return v.toFixed(1)+'톤';
+  return v.toFixed(1);
+}
+const wdiLog=it=>it?.unit==='달러'||it?.unit==='국제달러'||it?.code==='SP.POP.TOTL';   // 금액·인구만 로그 눈금
+async function renderWdi(){
+  const box=id('wdi-section'),W=state.wdi;
+  if(W.sum===undefined){box.replaceChildren(rateEl('p','rmap-note','세계은행 자료를 불러오는 중…'));W.sum=await rmapGet('./data/wdi/summary.json');if(state.cat!==WDI_CAT)return}
+  box.replaceChildren();
+  if(!W.sum?.items){box.append(rateEl('p','rmap-note','세계 비교 자료 준비 중입니다(세계은행 WDI, 화면용 자료에 아직 올라오지 않음).'));return}
+  if(!W.sum.items[W.sel])W.sel=Object.keys(W.sum.items)[0];
+  const top=rateEl('section','wdi-strip');top.append(rateEl('h3','rate-h','한국은 어디쯤 · 지표마다 가장 최근 값(점 = 나라, 빨강 = 한국, 마름모 = OECD·세계)'));
+  box.append(top);wdiStrip(top);                              // 붙인 뒤 폭을 재야 휴대전화에서 글자가 작아지지 않음
+  const det=rateEl('section','wdi-detail');box.append(det);wdiDetail(det);
+  box.append(rateEl('p','rmap-note',`자료: World Bank, World Development Indicators(WDI), CC BY 4.0. 세계은행 갱신 ${W.sum.lastupdated||'—'}. 나라마다 가장 최근 해가 다를 수 있어 점에 마우스를 올리면 해가 보입니다. 순위는 OECD·세계를 빼고 값이 큰 순입니다(실업률·물가처럼 작을수록 좋은 지표도 같은 방향). 금액·인구처럼 나라 사이 차이가 매우 큰 지표는 로그 눈금으로 그렸습니다.`));
+}
+function wdiStrip(wrap){
+  const W=state.wdi,items=W.sum.items,Wd=Math.max(320,Math.min(980,wrap.clientWidth||640)),mob=Wd<560;
+  const lab=mob?92:150,right=mob?96:170,l=lab+8,r=Wd-right-8,rowH=mob?30:26;
+  const rows=[];for(const [g,ids] of WDI_GROUPS)for(const k of ids)if(items[k])rows.push([g,k]);
+  const H=rows.length*rowH+WDI_GROUPS.length*16+8,svg=obsSvg(Wd,H,'지표마다 나라별 최근 값과 한국 위치');
+  let y=6,lastG='';
+  for(const [g,k] of rows){
+    if(g!==lastG){y+=14;obsMk(svg,'text',{x:0,y:y-2,class:'wdi-group'},g);lastG=g}
+    const it=items[k],lat=it.latest||{},pts=Object.entries(lat).filter(([,v])=>Number.isFinite(v?.[1])).map(([c,v])=>({c,y:v[0],v:v[1]}));
+    if(!pts.length){y+=rowH;continue}
+    const vs=pts.map(p=>p.v),lo=Math.min(...vs),hi=Math.max(...vs),log=wdiLog(it)&&lo>0&&hi/lo>30,f=v=>log?Math.log(v):v;
+    const X=v=>l+(hi>lo?(f(v)-f(lo))/(f(hi)-f(lo)):0.5)*(r-l),cy=y+rowH/2,on=k===W.sel;
+    const g2=obsMk(svg,'g',{class:'wdi-row'+(on?' on':''),tabindex:'0'});
+    obsMk(g2,'rect',{x:0,y:y,width:Wd,height:rowH,fill:on?'#edf6fa':'transparent'});
+    obsMk(g2,'text',{x:lab,y:cy+4,class:'wdi-label','text-anchor':'end'},mob?it.name.replace(/ \(GDP 대비\)$/,'').replace(/\(구매력평가\)/,'(PPP)').replace(/ \((명목|ILO 추정|15세 이상)\)$/,''):it.name);
+    obsMk(g2,'line',{x1:l,x2:r,y1:cy,y2:cy,stroke:'#e4e7ec'});
+    const ranked=pts.filter(p=>!WDI_AGG.has(p.c)).sort((a,b)=>b.v-a.v),kor=pts.find(p=>p.c==='KOR'),rank=kor?ranked.findIndex(p=>p.c==='KOR')+1:0;
+    for(const p of pts.filter(p=>p.c!=='KOR')){const x=X(p.v);
+      const m=WDI_AGG.has(p.c)?obsMk(g2,'path',{d:`M${x},${cy-5}L${x+5},${cy}L${x},${cy+5}L${x-5},${cy}Z`,fill:'#fff',stroke:'#475467','stroke-width':1.3})
+        :obsMk(g2,'circle',{cx:x,cy,r:4,fill:'#98a2b3',opacity:0.8});
+      obsMk(m,'title',{},`${WDI_NAMES[p.c]||p.c} ${wdiFmt(it,p.v)} (${p.y})`)}
+    if(kor){const x=X(kor.v);const k2=obsMk(g2,'circle',{cx:x,cy,r:6,fill:'#d03b3b',stroke:'#fff','stroke-width':1.5});obsMk(k2,'title',{},`한국 ${wdiFmt(it,kor.v)} (${kor.y}) · ${ranked.length}개국 중 ${rank}위`)}
+    obsMk(g2,'text',{x:r+8,y:cy+4,class:'wdi-kor'},kor?`${rank}/${ranked.length}위 · ${wdiFmt(it,kor.v)}${mob?'':' ('+kor.y+')'}`:'한국 자료 없음');
+    g2.addEventListener('click',()=>{W.sel=k;renderWdi()});g2.addEventListener('keydown',e=>{if(e.key==='Enter'){W.sel=k;renderWdi()}});
+    y+=rowH;
+  }
+  wrap.append(svg);
+}
+async function wdiDetail(wrap){
+  const W=state.wdi,k=W.sel,it=W.sum.items[k];
+  const head=rateEl('div','oil-head');head.append(rateEl('h3','rate-h',`${it.name} · 해마다 ${W.mode==='rank'?'순위':'값'}`));
+  head.append(rateBtns([['rank','순위'],['value','값']],W.mode,v=>{W.mode=v;renderWdi()}));wrap.append(head);
+  const area=rateEl('div',null);wrap.append(area);
+  if(!W.series.has(k)){area.textContent='불러오는 중…';W.series.set(k,await rmapGet(`./data/wdi/${k}.json`));if(state.cat!==WDI_CAT||W.sel!==k)return;area.textContent=''}
+  const d=W.series.get(k),C=d?.countries;if(!C){area.append(rateEl('p','rmap-note','이 지표의 해마다 자료를 불러오지 못했습니다.'));return}
+  const y0=2000,y1=Math.max(...Object.values(C).flatMap(c=>c.rows.map(r=>r[0]))),years=[];for(let y=y0;y<=y1;y++)years.push(y);
+  const val=(c,y)=>{const r=C[c]?.rows.find(r=>r[0]===y);return r&&Number.isFinite(r[1])?r[1]:null};
+  const Wd=Math.max(320,Math.min(980,area.clientWidth||wrap.clientWidth||640)),mob=Wd<560,l=mob?30:44,r=Wd-(mob?70:96),t=12,H=mob?260:300,b=H-22;
+  const X=y=>l+(y-y0)/Math.max(1,y1-y0)*(r-l);
+  const svg=obsSvg(Wd,H,`${it.name} 해마다 ${W.mode==='rank'?'순위':'값'}`);
+  for(let y=y0;y<=y1;y+=mob?10:5)obsMk(svg,'text',{x:X(y),y:H-6,class:'obs-ax'},String(y));
+  const codes=Object.keys(C);
+  if(W.mode==='rank'){
+    const nat=codes.filter(c=>!WDI_AGG.has(c)),ranks={};
+    for(const y of years){const list=nat.map(c=>[c,val(c,y)]).filter(x=>x[1]!=null).sort((a,b)=>b[1]-a[1]);list.forEach(([c],i)=>{(ranks[c]??={})[y]=i+1})}
+    const n=nat.length,Y=k2=>t+(k2-1)/Math.max(1,n-1)*(b-t);
+    for(let k2=1;k2<=n;k2++)obsMk(svg,'text',{x:l-6,y:Y(k2)+4,class:'obs-ax','text-anchor':'end'},k2+'위');
+    for(const c of [...nat.filter(x=>x!=='KOR'),...nat.filter(x=>x==='KOR')]){const kr=c==='KOR',pts=years.filter(y=>ranks[c]?.[y]).map(y=>[y,ranks[c][y]]);if(!pts.length)continue;
+      let dd='',prev=null;for(const [y,v] of pts){dd+=(prev!=null&&y===prev+1?'L':'M')+X(y).toFixed(1)+','+Y(v).toFixed(1);prev=y}
+      const p=obsMk(svg,'path',{d:dd,fill:'none',stroke:kr?'#d03b3b':'#c3c9d2','stroke-width':kr?3:1.4,'stroke-linejoin':'round'});
+      obsMk(p,'title',{},`${WDI_NAMES[c]||c}: `+pts.filter((_,i)=>i%5===0||i===pts.length-1).map(([y,v])=>`${y} ${v}위`).join(', '));
+      const e=pts.at(-1);obsMk(svg,'text',{x:X(e[0])+6,y:Y(e[1])+4,class:kr?'wdi-end kr':'wdi-end'},`${WDI_NAMES[c]||c} ${e[1]}`);
+    }
+  }else{
+    const all=codes.flatMap(c=>years.map(y=>val(c,y))).filter(v=>v!=null);let lo=Math.min(...all),hi=Math.max(...all);
+    const log=wdiLog(it)&&lo>0&&hi/lo>30,f=v=>log?Math.log(v):v;const pad=(f(hi)-f(lo))*0.06||1;const fl=f(lo)-(log?0:pad),fh=f(hi)+pad;
+    const Y=v=>t+(fh-f(v))/(fh-fl)*(b-t);
+    for(let q=0;q<=4;q++){const fv=fl+(fh-fl)*q/4,v=log?Math.exp(fv):fv;obsMk(svg,'line',{x1:l,x2:r,y1:Y(v),y2:Y(v),stroke:'#eef0f3'});obsMk(svg,'text',{x:l-4,y:Y(v)+4,class:'obs-ax','text-anchor':'end'},wdiFmt(it,v).replace(/ (달러|국제달러|명)$/,''))}
+    const ends=[];
+    for(const c of [...codes.filter(x=>x!=='KOR'),...codes.filter(x=>x==='KOR')]){const kr=c==='KOR',agg=WDI_AGG.has(c),pts=years.map(y=>[y,val(c,y)]).filter(p=>p[1]!=null);if(!pts.length)continue;
+      let dd='',prev=null;for(const [y,v] of pts){dd+=(prev!=null&&y===prev+1?'L':'M')+X(y).toFixed(1)+','+Y(v).toFixed(1);prev=y}
+      const p=obsMk(svg,'path',{d:dd,fill:'none',stroke:kr?'#d03b3b':agg?'#475467':'#c3c9d2','stroke-width':kr?3:agg?1.6:1.2,'stroke-dasharray':agg?'5 4':''});
+      obsMk(p,'title',{},`${WDI_NAMES[c]||c} ${pts.at(-1)[0]} ${wdiFmt(it,pts.at(-1)[1])}`);
+      if(kr||agg)ends.push([c,pts.at(-1)]);
+    }
+    const lab=ends.map(([c,[y,v]])=>({c,x:X(y)+6,y:Y(v)+4,v})).sort((a,b)=>a.y-b.y);for(let i=1;i<lab.length;i++)if(lab[i].y-lab[i-1].y<13)lab[i].y=lab[i-1].y+13;
+    for(const o of lab)obsMk(svg,'text',{x:o.x,y:o.y,class:o.c==='KOR'?'wdi-end kr':'wdi-end'},`${WDI_NAMES[o.c]} ${wdiFmt(it,o.v)}`);
+    if(log)obsMk(svg,'text',{x:l,y:t+2,class:'obs-ax','text-anchor':'start'},'로그 축');
+  }
+  area.append(svg);
 }
 
 async function refresh(){

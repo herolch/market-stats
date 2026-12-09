@@ -762,6 +762,16 @@ details.target-panel{display:block}
 .target-summary small{font-weight:400;color:var(--muted);font-size:12px}
 .target-body{display:grid;grid-template-columns:1fr 1.1fr;gap:20px;margin-top:10px}
 @media(max-width:800px){.target-body{grid-template-columns:1fr;gap:12px}}
+.wdi-strip>.rate-h,.wdi-detail .rate-h{margin:0 0 6px;font-size:14px}
+.wdi-detail{margin-top:16px}
+.wdi-group{font-size:12px;font-weight:700;fill:#0f2742}
+.wdi-row{cursor:pointer;outline:none}
+.wdi-row:hover rect,.wdi-row:focus rect{fill:#f2f6fa}
+.wdi-label{font-size:12px;fill:#344054}
+.wdi-row.on .wdi-label{font-weight:700;fill:#0f2742}
+.wdi-kor{font-size:11px;fill:#b42318;font-variant-numeric:tabular-nums}
+.wdi-end{font-size:11px;fill:#667085}
+.wdi-end.kr{fill:#d03b3b;font-weight:700}
 .korea-block{margin-top:18px}
 .korea-block h3{font-size:14px;margin:0 0 6px}
 .korea-key-gen::before,.korea-key-fund::before,.korea-key-gov::before,.korea-key-hatch::before{content:"";display:inline-block;width:11px;height:9px;margin-right:4px;border-radius:2px;vertical-align:-1px}
