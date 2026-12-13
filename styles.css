@@ -496,9 +496,11 @@ footer .foot-title{font-size:12px;color:#5d6b7d;margin:14px 0 4px;font-weight:70
 .rate-table td b{display:block;font-size:15px}
 .rate-table td small{display:block;color:#667085;font-size:11px;line-height:1.35}
 .rate-chart{width:100%}
-.rate-svg{width:100%;max-width:760px;height:auto;display:block}
+.rate-svg{width:100%;max-width:none;height:auto;display:block}
 .rate-grid{stroke:#eaecf0;stroke-width:1}
-.rate-ax{font-size:10px;fill:#667085}
+.rate-ax{font-size:10px;fill:#667085;paint-order:stroke;stroke:#fff;stroke-width:3px;stroke-linejoin:round}
+/* H-089 그림은 좌우 꽉 맞춤: 그림 폭은 카드 폭을 따른다(JS 상한 1400), 세로축 숫자는 그림 안쪽 왼쪽 위 */
+.rates-trend-svg,.rate-svg,.obs-svg{max-width:100%;overflow:visible}   /* H-089: 맨 위 세로축 숫자가 그림 위 1~2px 넘어도 보이게 */
 .rate-eco{fill:none;stroke:#111827;stroke-width:2}
 .rate-fl{fill:none;stroke:#2563eb;stroke-width:1.6;stroke-dasharray:4 3}
 .rate-band{fill:rgba(37,99,235,.15);stroke:none}
@@ -555,7 +557,7 @@ footer .foot-title{font-size:12px;color:#5d6b7d;margin:14px 0 4px;font-weight:70
 .rates-card span,.rates-card small{color:var(--rates-muted);font-size:11px;overflow-wrap:anywhere}
 .rates-controls{display:flex;align-items:center;gap:4px 12px;flex-wrap:wrap}
 .rates-select{max-width:100%;min-height:36px;border:1px solid var(--rates-border);border-radius:7px;background:white;color:inherit;padding:5px 8px;font:inherit}
-.rates-chart{max-width:940px;margin:8px 0 2px}
+.rates-chart{max-width:none;margin:8px 0 2px}
 .rates-trend-svg{display:block;width:100%;height:auto;cursor:crosshair}
 .rates-ruler{stroke:#8292a4;stroke-width:1;stroke-dasharray:3 3}
 .rates-date{display:block;width:calc(100% - 52px);margin:0 14px 8px 38px;accent-color:#35547a}
@@ -615,7 +617,7 @@ footer .foot-title{font-size:12px;color:#5d6b7d;margin:14px 0 4px;font-weight:70
 .pop-age-controls{display:flex;flex-wrap:wrap;gap:6px 10px;margin-bottom:11px}
 .pop-age-filter{display:grid;gap:3px;min-width:0;font-size:12px;color:var(--muted)}
 .pop-age-filter select{max-width:100%;min-height:44px;padding:4px 7px;color:inherit;border:1px solid var(--line);border-radius:8px;background:var(--panel);font-size:16px}
-.pop-age-pyramid{max-width:760px;margin:10px 0 5px}
+.pop-age-pyramid{max-width:none;margin:10px 0 5px}
 .pop-age-row{display:grid;grid-template-columns:minmax(0,1fr) 4.8em minmax(0,1fr);align-items:center;gap:5px;width:100%;padding:0 3px;text-align:center}
 .pop-age-row.pop-age-labels{margin-bottom:3px;font-size:13px;color:var(--muted)}
 .pop-age-band{min-height:40px;border:1px solid transparent;border-radius:6px;color:inherit;background:transparent;font:inherit;font-size:13px}
@@ -630,7 +632,7 @@ footer .foot-title{font-size:12px;color:#5d6b7d;margin:14px 0 4px;font-weight:70
 .pop-age-bin{white-space:nowrap}
 .pop-age-scale{margin:4px 0;color:var(--muted);font-size:12px;text-align:center}
 .pop-age-summary{max-width:760px;margin:8px 0 13px;padding:9px 11px;border-radius:8px;background:#edf6fa;color:#123b54;font-size:14px}
-.pop-age-trend{max-width:760px;margin-top:12px;border-top:1px solid var(--line);padding-top:8px}
+.pop-age-trend{max-width:none;margin-top:12px;border-top:1px solid var(--line);padding-top:8px}
 .pop-age-legend{margin-top:4px}
 .pop-age-year-guide{stroke:#176a86;stroke-width:1.5;stroke-dasharray:4 4}
 .pop-age-notes{margin-top:8px;color:var(--muted);font-size:13px}
@@ -724,7 +726,10 @@ footer .foot-title{font-size:12px;color:#5d6b7d;margin:14px 0 4px;font-weight:70
 .obs-info-row{color:#17446b;text-align:left;border:0;background:none;padding:2px 0;font:inherit;font-size:12px;cursor:pointer;text-decoration:underline;text-decoration-color:#c3c9d2;text-underline-offset:2px}
 .obs-info-row:hover{color:#0f2742;text-decoration-color:currentColor}
 .obs-swarm h3,.obs-lines-wrap h3{margin:0 0 6px;font-size:14px}
-.obs-ax{font-size:10px;fill:#667085;text-anchor:middle}
+.obs-ax{font-size:10px;fill:#667085}
+.obs-ax:not([text-anchor]){text-anchor:middle}   /* H-089: JS 가 준 start·end 를 덮어써 끝값이 반쯤 잘리던 것 */
+.obs-ax-in{paint-order:stroke;stroke:#fff;stroke-width:3px;stroke-linejoin:round;pointer-events:none}
+.rate-ax{pointer-events:none}   /* H-089: 그림 안쪽 세로축 숫자 */
 .obs-lane{font-size:11px;fill:#344054;cursor:pointer}
 .obs-lane.on{font-weight:700;fill:#0f2742}
 .obs-dot{cursor:pointer}
