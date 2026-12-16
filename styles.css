@@ -800,7 +800,7 @@ details.target-panel{display:block}
 .wdi-label{font-size:12px;fill:#344054}
 .wdi-row.on .wdi-label{font-weight:700;fill:#0f2742}
 .wdi-kor{font-size:11px;fill:#b42318;font-variant-numeric:tabular-nums}
-.wdi-end{font-size:11px;fill:#667085}
+.wdi-end{font-size:11px;fill:#667085;paint-order:stroke;stroke:#fff;stroke-width:3px;stroke-linejoin:round}
 .wdi-end.kr{fill:#d03b3b;font-weight:700}
 .korea-block{margin-top:18px}
 .korea-block h3{font-size:14px;margin:0 0 6px}

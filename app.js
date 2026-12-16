@@ -2243,6 +2243,11 @@ const obsToday=()=>Date.parse(new Date(Date.now()+9*3600000).toISOString().slice
 const OBS_NS='http://www.w3.org/2000/svg';
 // H-089: 글자 폭 어림(한글 1em, 그 밖 0.6em)
 function svgTextW(s,px){let w=0;for(const ch of String(s))w+=/[\u1100-\u11ff\u3130-\u318f\uac00-\ud7af]/.test(ch)?px:px*0.6;return w}
+// 12-15: 끝값 글자는 점의 왼쪽 안에 적는다(오른쪽에 글자 칸을 비우지 않아 그림이 폭을 꽉 채움).
+// 선이 위에서 내려오면 점 아래, 아래에서 올라오면 점 위에 두어 선과 겹치지 않게. prev = 조금 앞 점의 y, below 를 주면 그대로
+function obsEndLab(svg,x,y,txt,{prev,below,t=0,b=1e9,fill,dy=0}={}){
+  let ty=(below??(Number.isFinite(prev)&&prev<y))?y+16:y-9;if(ty<t+10)ty=y+16;if(ty>b-2)ty=y-9;
+  return obsMk(svg,'text',{x:x-2,y:ty+dy,class:'oil-lab','text-anchor':'end',...(fill?{fill}:{})},txt)}
 // H-089: 그림의 글자가 그림 폭 밖으로 나가면 안으로 민다(끝값 잘림 막기). 새로 붙는 svg 마다 한 번.
 function fitSvgText(svg){const vb=svg.viewBox?.baseVal;if(!vb||!vb.width)return;
   // 안쪽 세로축 숫자는 막대·선보다 위에(흰 테두리가 보이게). 이미 맨 뒤면 옮기지 않음(감시 반복 없음)
@@ -2854,7 +2859,9 @@ function fiscalOffice(wrap,D,office){
   const pts=D.map(d=>({y:d.year,base:d.base.get(office)??null,fin:d.final.get(office)??null,set:SE?.get(d.year)?.off.get(office)??null}));
   const vals=pts.flatMap(p=>[p.base,p.fin,p.set]).filter(v=>v!=null);if(!vals.length){wrap.append(rateEl('p','rmap-note','이 소관의 자료가 없습니다.'));return}
   const W=Math.max(320,Math.min(1400,wrap.clientWidth||640)),H=170,l=6,r=W-8,t=10,b=H-22,max=Math.max(...vals)*1.08;
-  const X=i=>l+(D.length>1?i/(D.length-1):0.5)*(r-l),Y=v=>b-(v/max)*(b-t);
+  // 12-15: 가로축은 이 소관 자료가 있는 해부터 끝까지(빈 앞 해로 그림이 밀리지 않게)
+  const has=p=>p.base!=null||p.fin!=null||p.set!=null,i0=Math.max(0,pts.findIndex(has)),i1=Math.max(i0,pts.findLastIndex(has));
+  const X=i=>l+(i1>i0?(i-i0)/(i1-i0):0.5)*(r-l),Y=v=>b-(v/max)*(b-t);
   const svg=obsSvg(W,H,office+' 해마다 예산');
   for(let k=0;k<=3;k++){const v=max*k/3;obsMk(svg,'line',{x1:l,x2:r,y1:Y(v),y2:Y(v),stroke:'#eef0f3'});obsMk(svg,'text',{x:l+2,y:Y(v)-4,class:'obs-ax obs-ax-in','text-anchor':'start'},(v/1e9).toFixed(v/1e9<10?1:0)+'조')}
   const path=key=>{let d='',on=false;pts.forEach((p,i)=>{if(p[key]==null){on=false;return}d+=(on?'L':'M')+X(i).toFixed(1)+','+Y(p[key]).toFixed(1);on=true});return d};
@@ -2863,7 +2870,7 @@ function fiscalOffice(wrap,D,office){
   if(SE)obsMk(svg,'path',{d:path('set'),fill:'none',stroke:'#2f8f5b','stroke-width':1.8});
   pts.forEach((p,i)=>{if(p.set!=null)obsMk(svg,'circle',{cx:X(i),cy:Y(p.set),r:2.2,fill:'#2f8f5b'},null).appendChild(Object.assign(document.createElementNS(OBS_NS,'title'),{textContent:`${p.y}년 결산 지출 ${jo(p.set)}`+(p.fin?` (최종 예산의 ${(p.set/p.fin*100).toFixed(1)}%)`:'')}));
     if(p.fin!=null&&p.y===state.fiscal.year)obsMk(svg,'circle',{cx:X(i),cy:Y(p.fin),r:4,fill:'#0f2742'});
-    if(i%Math.ceil(D.length/(W<520?5:10))===0)obsMk(svg,'text',{x:X(i),y:H-6,class:'obs-ax'},String(p.y).slice(2)+'년')});
+    if(i>=i0&&i<=i1&&(i-i0)%Math.ceil((i1-i0+1)/(W<520?5:10))===0)obsMk(svg,'text',{x:X(i),y:H-6,class:'obs-ax'},String(p.y).slice(2)+'년')});
   wrap.append(svg);
   const key=rateEl('div','obs-key');key.append(rateEl('span','fiscal-key-fin','최종(추경 반영)'),rateEl('span','fiscal-key-basel','본예산(점선)'));
   if(SE)key.append(rateEl('span','fiscal-key-set','결산 지출(일반·특별회계)'));
@@ -2991,7 +2998,7 @@ function ivFocus(wrap,tip,item,rows){
   const I=state.iv,W=Math.max(300,Math.min(1400,wrap.clientWidth||640)),mob=W<520,H=mob?220:280,l=6,t=14,b=H-24;
   const vis=rows.filter(([x])=>x>=I.from&&x<=I.to);const use=vis.length>=2?vis:rows.slice(-2);
   const tv=targetValue();
-  const r=W-Math.max(24,svgTextW(ivFmt(use.at(-1)[1]),11),tv?svgTextW('관심 '+ivFmt(tv),11):0)-8;   // 끝값이 잘리지 않게(H-089)
+  const r=W-6;   // 끝값은 점 왼쪽 안에 적으므로 오른쪽 칸을 비우지 않음(12-15)
   const vs=use.map(x=>x[1]);let lo=Math.min(...vs),hi=Math.max(...vs);
   if(tv&&tv>=lo-(hi-lo)*0.5&&tv<=hi+(hi-lo)*0.5){lo=Math.min(lo,tv);hi=Math.max(hi,tv)}
   const pad=(hi-lo)*0.08||Math.abs(hi)*0.02||1;lo-=pad;hi+=pad;
@@ -3009,12 +3016,12 @@ function ivFocus(wrap,tip,item,rows){
   obsMk(svg,'path',{d:d+`L${X(t1).toFixed(1)},${b}L${X(t0).toFixed(1)},${b}Z`,fill:'#dbe7f6',opacity:0.55});
   obsMk(svg,'path',{d,fill:'none',stroke:'#0f2742','stroke-width':1.8,'stroke-linejoin':'round'});
   if(tv&&Y(tv)>=t&&Y(tv)<=b){obsMk(svg,'line',{x1:l,x2:r,y1:Y(tv),y2:Y(tv),stroke:'#e8590c','stroke-dasharray':'5 4','stroke-width':1.4});
-    obsMk(svg,'text',{x:r+4,y:Y(tv)+4,class:'oil-lab',fill:'#e8590c'},'관심 '+ivFmt(tv))}
+    obsMk(svg,'text',{x:r,y:Y(tv)-5,class:'oil-lab',fill:'#e8590c','text-anchor':'end'},'관심 '+ivFmt(tv))}
   let mn=use[0],mx=use[0];for(const p of use){if(p[1]<mn[1])mn=p;if(p[1]>mx[1])mx=p}
   for(const [p,lab,dy] of [[mx,'최고',-8],[mn,'최저',16]]){obsMk(svg,'circle',{cx:X(p[0]),cy:Y(p[1]),r:3.5,fill:'#fff',stroke:'#0f2742','stroke-width':1.5});
     const lw=svgTextW(`${lab} ${ivFmt(p[1])}`,11)/2+2,x=Math.max(l+lw,Math.min(r-lw,X(p[0])));obsMk(svg,'text',{x,y:Y(p[1])+dy,class:'oil-lab','text-anchor':'middle'},`${lab} ${ivFmt(p[1])}`)}
   const e=use.at(-1);obsMk(svg,'circle',{cx:X(e[0]),cy:Y(e[1]),r:4,fill:'#0f2742'});
-  obsMk(svg,'text',{x:r+4,y:Y(e[1])+4,class:'oil-lab'},ivFmt(e[1]));
+  obsEndLab(svg,X(e[0]),Y(e[1]),ivFmt(e[1]),{prev:Y(use[Math.max(0,use.length-1-Math.ceil(use.length*0.03))][1]),t,b});
   const ch=(e[1]/use[0][1]-1)*100;
   wrap.append(rateEl('p','iv-range',`${ivDate(t0,true)} ~ ${ivDate(t1,true)} · 구간 처음 ${ivFmt(use[0][1])} → 끝 ${ivFmt(e[1])}`+(Number.isFinite(ch)&&use[0][1]>0?` (${pct(ch)})`:'')));
   const cross=obsMk(svg,'line',{x1:0,x2:0,y1:t,y2:b,stroke:'#98a2b3','stroke-width':1,visibility:'hidden'});
@@ -3034,7 +3041,7 @@ function ivFocus(wrap,tip,item,rows){
   wrap.append(svg);
 }
 function ivContext(host,rows){
-  const I=state.iv,W=Math.max(300,Math.min(1400,host.clientWidth||640)),mob=W<520,H=58,l=mob?44:56,r=W-(mob?46:70),t=6,b=H-16;
+  const I=state.iv,W=Math.max(300,Math.min(1400,host.clientWidth||640)),mob=W<520,H=58,l=6,r=W-6,t=6,b=H-16;   // 위 그림과 같은 폭(12-15)
   const first=rows[0][0],last=rows.at(-1)[0],step=Math.max(1,Math.ceil(rows.length/600));
   const pts=rows.filter((_,i)=>i%step===0||i===rows.length-1),vs=pts.map(p=>p[1]),lo=Math.min(...vs),hi=Math.max(...vs)||1;
   const X=x=>l+(last>first?(x-first)/(last-first):0.5)*(r-l),T=x=>first+(Math.max(l,Math.min(r,x))-l)/(r-l)*(last-first),Y=v=>t+(hi>lo?(hi-v)/(hi-lo):0.5)*(b-t);
@@ -3275,7 +3282,7 @@ async function wdiDetail(wrap){
   const d=W.series.get(k),C=d?.countries;if(!C){area.append(rateEl('p','rmap-note','이 지표의 해마다 자료를 불러오지 못했습니다.'));return}
   const y0=2000,y1=Math.max(...Object.values(C).flatMap(c=>c.rows.map(r=>r[0]))),years=[];for(let y=y0;y<=y1;y++)years.push(y);
   const val=(c,y)=>{const r=C[c]?.rows.find(r=>r[0]===y);return r&&Number.isFinite(r[1])?r[1]:null};
-  const Wd=Math.max(320,Math.min(1400,area.clientWidth||wrap.clientWidth||640)),mob=Wd<560,l=mob?30:44,r=Wd-(mob?70:96),t=12,H=mob?260:300,b=H-22;
+  const Wd=Math.max(320,Math.min(1400,area.clientWidth||wrap.clientWidth||640)),mob=Wd<560,l=6,r=Wd-6,t=12,H=mob?260:300,b=H-22;   // 축 숫자·나라 이름은 그림 안에(12-15)
   const X=y=>l+(y-y0)/Math.max(1,y1-y0)*(r-l);
   const svg=obsSvg(Wd,H,`${it.name} 해마다 ${W.mode==='rank'?'순위':'값'}`);
   for(let y=y0;y<=y1;y+=mob?10:5)obsMk(svg,'text',{x:X(y),y:H-6,class:'obs-ax'},String(y));
@@ -3284,18 +3291,18 @@ async function wdiDetail(wrap){
     const nat=codes.filter(c=>!WDI_AGG.has(c)),ranks={};
     for(const y of years){const list=nat.map(c=>[c,val(c,y)]).filter(x=>x[1]!=null).sort((a,b)=>b[1]-a[1]);list.forEach(([c],i)=>{(ranks[c]??={})[y]=i+1})}
     const n=nat.length,Y=k2=>t+(k2-1)/Math.max(1,n-1)*(b-t);
-    for(let k2=1;k2<=n;k2++)obsMk(svg,'text',{x:l-6,y:Y(k2)+4,class:'obs-ax','text-anchor':'end'},k2+'위');
+    for(let k2=1;k2<=n;k2++)obsMk(svg,'text',{x:l+2,y:Y(k2)-3,class:'obs-ax obs-ax-in','text-anchor':'start'},k2+'위');
     for(const c of [...nat.filter(x=>x!=='KOR'),...nat.filter(x=>x==='KOR')]){const kr=c==='KOR',pts=years.filter(y=>ranks[c]?.[y]).map(y=>[y,ranks[c][y]]);if(!pts.length)continue;
       let dd='',prev=null;for(const [y,v] of pts){dd+=(prev!=null&&y===prev+1?'L':'M')+X(y).toFixed(1)+','+Y(v).toFixed(1);prev=y}
       const p=obsMk(svg,'path',{d:dd,fill:'none',stroke:kr?'#d03b3b':'#c3c9d2','stroke-width':kr?3:1.4,'stroke-linejoin':'round'});
       obsMk(p,'title',{},`${WDI_NAMES[c]||c}: `+pts.filter((_,i)=>i%5===0||i===pts.length-1).map(([y,v])=>`${y} ${v}위`).join(', '));
-      const e=pts.at(-1);obsMk(svg,'text',{x:X(e[0])+6,y:Y(e[1])+4,class:kr?'wdi-end kr':'wdi-end'},`${WDI_NAMES[c]||c} ${e[1]}`);
+      const e=pts.at(-1);obsMk(svg,'text',{x:X(e[0])-2,y:Y(e[1])-5,class:kr?'wdi-end kr':'wdi-end','text-anchor':'end'},`${WDI_NAMES[c]||c} ${e[1]}`);
     }
   }else{
     const all=codes.flatMap(c=>years.map(y=>val(c,y))).filter(v=>v!=null);let lo=Math.min(...all),hi=Math.max(...all);
     const log=wdiLog(it)&&lo>0&&hi/lo>30,f=v=>log?Math.log(v):v;const pad=(f(hi)-f(lo))*0.06||1;const fl=f(lo)-(log?0:pad),fh=f(hi)+pad;
     const Y=v=>t+(fh-f(v))/(fh-fl)*(b-t);
-    for(let q=0;q<=4;q++){const fv=fl+(fh-fl)*q/4,v=log?Math.exp(fv):fv;obsMk(svg,'line',{x1:l,x2:r,y1:Y(v),y2:Y(v),stroke:'#eef0f3'});obsMk(svg,'text',{x:l-4,y:Y(v)+4,class:'obs-ax','text-anchor':'end'},wdiFmt(it,v).replace(/ (달러|국제달러|명)$/,''))}
+    for(let q=0;q<=4;q++){const fv=fl+(fh-fl)*q/4,v=log?Math.exp(fv):fv;obsMk(svg,'line',{x1:l,x2:r,y1:Y(v),y2:Y(v),stroke:'#eef0f3'});obsMk(svg,'text',{x:l+2,y:Y(v)-4,class:'obs-ax obs-ax-in','text-anchor':'start'},wdiFmt(it,v).replace(/ (달러|국제달러|명)$/,''))}
     const ends=[];
     for(const c of [...codes.filter(x=>x!=='KOR'),...codes.filter(x=>x==='KOR')]){const kr=c==='KOR',agg=WDI_AGG.has(c),pts=years.map(y=>[y,val(c,y)]).filter(p=>p[1]!=null);if(!pts.length)continue;
       let dd='',prev=null;for(const [y,v] of pts){dd+=(prev!=null&&y===prev+1?'L':'M')+X(y).toFixed(1)+','+Y(v).toFixed(1);prev=y}
@@ -3303,9 +3310,9 @@ async function wdiDetail(wrap){
       obsMk(p,'title',{},`${WDI_NAMES[c]||c} ${pts.at(-1)[0]} ${wdiFmt(it,pts.at(-1)[1])}`);
       if(kr||agg)ends.push([c,pts.at(-1)]);
     }
-    const lab=ends.map(([c,[y,v]])=>({c,x:X(y)+6,y:Y(v)+4,v})).sort((a,b)=>a.y-b.y);for(let i=1;i<lab.length;i++)if(lab[i].y-lab[i-1].y<13)lab[i].y=lab[i-1].y+13;
-    for(const o of lab)obsMk(svg,'text',{x:o.x,y:o.y,class:o.c==='KOR'?'wdi-end kr':'wdi-end'},`${WDI_NAMES[o.c]} ${wdiFmt(it,o.v)}`);
-    if(log)obsMk(svg,'text',{x:l,y:t+2,class:'obs-ax','text-anchor':'start'},'로그 축');
+    const lab=ends.map(([c,[y,v]])=>({c,x:X(y)-2,y:Y(v)-5,v})).sort((a,b)=>a.y-b.y);for(let i=1;i<lab.length;i++)if(lab[i].y-lab[i-1].y<13)lab[i].y=lab[i-1].y+13;
+    for(const o of lab)obsMk(svg,'text',{x:o.x,y:o.y,class:o.c==='KOR'?'wdi-end kr':'wdi-end','text-anchor':'end'},`${WDI_NAMES[o.c]} ${wdiFmt(it,o.v)}`);
+    if(log)obsMk(svg,'text',{x:r,y:t+2,class:'obs-ax obs-ax-in','text-anchor':'end'},'로그 축');
   }
   area.append(svg);
 }
@@ -3401,7 +3408,7 @@ async function basketDetail(wrap,x){
   const end=obsT(ret.at(-1)[0]),from=end-366*OBS_DAY,R=ret.filter(r=>obsT(r[0])>=from),Wh=(w||[]).filter(r=>obsT(r[0])>=from);
   const avg=x.avg,yAgo=bRef(m.ref,'1년전')||(m.year_ago?.[1]??null);
   const vals=[...R.map(r=>r[1]),...Wh.map(r=>r[1]),avg].filter(Number.isFinite);let lo=Math.min(...vals),hi=Math.max(...vals);const pad=(hi-lo)*0.08||hi*0.05||1;lo=Math.max(0,lo-pad);hi+=pad;
-  const Wd=Math.max(320,Math.min(1400,area.clientWidth||wrap.clientWidth||640)),mob=Wd<560,H=mob?220:260,l=6,r=Wd-(mob?60:90),t=12,b=H-22;
+  const Wd=Math.max(320,Math.min(1400,area.clientWidth||wrap.clientWidth||640)),mob=Wd<560,H=mob?220:260,l=6,r=Wd-6,t=12,b=H-22;   // 끝값은 점 왼쪽 안에(12-15)
   const X=d=>l+(obsT(d)-from)/(end-from)*(r-l),Y=v=>t+(hi-v)/(hi-lo)*(b-t);
   const svg=obsSvg(Wd,H,`${x.name} 최근 1년 소매·도매 가격`);
   for(let k=0;k<=4;k++){const v=lo+(hi-lo)*k/4;obsMk(svg,'line',{x1:l,x2:r,y1:Y(v),y2:Y(v),stroke:'#eef0f3'});obsMk(svg,'text',{x:l+2,y:Y(v)-4,class:'obs-ax obs-ax-in','text-anchor':'start'},Math.round(v).toLocaleString('ko-KR'))}
@@ -3409,10 +3416,11 @@ async function basketDetail(wrap,x){
   if(Wh.length){const wm=new Map(Wh);const pairs=R.filter(r=>wm.has(r[0])).map(r=>[r[0],r[1],wm.get(r[0])]);
     if(pairs.length>1)obsMk(svg,'polygon',{points:[...pairs.map(p=>X(p[0]).toFixed(1)+','+Y(p[1]).toFixed(1)),...pairs.slice().reverse().map(p=>X(p[0]).toFixed(1)+','+Y(p[2]).toFixed(1))].join(' '),fill:'#e7f2ef'});
     obsMk(svg,'path',{d:Wh.map((p,i)=>(i?'L':'M')+X(p[0]).toFixed(1)+','+Y(p[1]).toFixed(1)).join(''),fill:'none',stroke:'#0f766e','stroke-width':1.6})}
-  if(Number.isFinite(avg)){obsMk(svg,'line',{x1:l,x2:r,y1:Y(avg),y2:Y(avg),stroke:'#e8590c','stroke-dasharray':'5 4','stroke-width':1.4});obsMk(svg,'text',{x:r+4,y:Y(avg)+4,class:'oil-lab',fill:'#e8590c'},'평년 '+Math.round(avg).toLocaleString('ko-KR'))}
+  if(Number.isFinite(avg)){obsMk(svg,'line',{x1:l,x2:r,y1:Y(avg),y2:Y(avg),stroke:'#e8590c','stroke-dasharray':'5 4','stroke-width':1.4});obsMk(svg,'text',{x:(l+r)/2,y:Y(avg)-5,class:'oil-lab',fill:'#e8590c','text-anchor':'middle'},'평년 '+Math.round(avg).toLocaleString('ko-KR'))}
   obsMk(svg,'path',{d:R.map((p,i)=>(i?'L':'M')+X(p[0]).toFixed(1)+','+Y(p[1]).toFixed(1)).join(''),fill:'none',stroke:'#0f2742','stroke-width':2,'stroke-linejoin':'round'});
-  const e=R.at(-1);obsMk(svg,'circle',{cx:X(e[0]),cy:Y(e[1]),r:4,fill:'#0f2742'});obsMk(svg,'text',{x:r+4,y:Y(e[1])-6,class:'oil-lab'},'소매 '+Math.round(e[1]).toLocaleString('ko-KR'));
-  if(Wh.length){const we=Wh.at(-1);obsMk(svg,'text',{x:r+4,y:Y(we[1])+14,class:'oil-lab',fill:'#0f766e'},'도매 '+Math.round(we[1]).toLocaleString('ko-KR'))}
+  const e=R.at(-1);obsMk(svg,'circle',{cx:X(e[0]),cy:Y(e[1]),r:4,fill:'#0f2742'});const we=Wh.at(-1),rUp=!we||e[1]>=we[1];   // 위쪽 선의 끝값은 점 위, 아래쪽 선은 점 아래
+  obsEndLab(svg,X(e[0]),Y(e[1]),'소매 '+Math.round(e[1]).toLocaleString('ko-KR'),{below:!rUp,t,b});
+  if(we)obsEndLab(svg,X(we[0]),Y(we[1]),'도매 '+Math.round(we[1]).toLocaleString('ko-KR'),{below:rUp,t,b,fill:'#0f766e'});
   const ya=R.find(p=>obsT(p[0])>=obsT(e[0])-365*OBS_DAY);if(ya)obsMk(svg,'circle',{cx:X(ya[0]),cy:Y(ya[1]),r:3.5,fill:'#fff',stroke:'#0f2742','stroke-width':1.5});
   area.append(svg);
   const lastW=Wh.length?Wh.at(-1)[1]:null,gap=lastW?(e[1]/lastW-1)*100:null;
@@ -4909,14 +4917,14 @@ async function renderPopMove(){
   const fs=focus?series(focus):capSeries();
   // 추이: 12개월 합 순이동
   box.append(rateEl('h4','pmv-h',`${fName} · 순이동 추이 (12개월 합, 명${age==='all'?'':', '+PMV_AGES.find(a=>a[0]===age)[1]})`));
-  box.append(pmvLine(M,fs,t));
+  box.append(pmvLine(M,fs,t,box.clientWidth));
   // ② 나이 × 달 색표
   const ageRows=focus?(focus.length===2?(await pmvGet('age_sido.json'))?.data?.[focus]:(await pmvGet('age/'+focus.slice(0,2)+'.json'))?.data?.[focus])
     :await (async()=>{const A=await pmvGet('age_sido.json');const rs=PMV_CAP.map(c=>A?.data?.[c]).filter(Boolean);return rs.length?rs[0].map((_,a)=>M.map((_,i)=>rs.reduce((s,r)=>s+(r[a]?.[i]||0),0))):null})();
   const AL=(await pmvGet('age_sido.json'))?.ages||[];
   if(!active())return;
   box.append(rateEl('h4','pmv-h',`${fName} · 나이별 순이동 (달마다, 명)`));
-  box.append(ageRows?pmvHeat(M,AL,ageRows,t):rateEl('p','rmap-note','나이별 자료 없음'));
+  box.append(ageRows?pmvHeat(M,AL,ageRows,t,box.clientWidth):rateEl('p','rmap-note','나이별 자료 없음'));
   // ④ 어디서 와서 어디로
   box.append(rateEl('h4','pmv-h',`${fName} · 어디서 와서 어디로 가나 (${w>1?'최근 12개월 합':'그달'}, 명, 전체 나이)`));
   box.append(await pmvFlows(focus,t,w,nameOf));
@@ -4924,29 +4932,31 @@ async function renderPopMove(){
   box.append(rateEl('p','rmap-note','순이동 = 전입 − 전출(KOSIS 기준). 나이 색표는 그달 값, 빨강 = 들어옴·파랑 = 나감, 진하기는 그 지역 안에서 견줌. 흐름은 다른 시군구(시도 화면은 다른 시도)와 오간 사람 수, 상위 15곳 밖은 "그 밖"에 합침. 출처: KOSIS 국내인구이동통계(DT_1B26001_A01·A03, DT_1B26003_A02).'));
   box.setAttribute('aria-busy','false');
 }
-function pmvLine(M,s,t){
-  const W=720,H=170,l=52,r=W-8,tp=10,b=H-22,roll=M.map((_,i)=>i<11?null:pmvWin(s,i,12));
+function pmvLine(M,s,t,bw){
+  // 12-15: 화면 폭에 맞춰 그림(고정 720 을 줄이면 휴대전화 글자가 4px), 세로축 숫자는 안쪽, 가로축은 첫 12개월 합이 있는 달부터
+  const W=Math.max(300,Math.min(1400,bw||720)),H=170,l=6,r=W-6,tp=10,b=H-22,roll=M.map((_,i)=>i<11?null:pmvWin(s,i,12));
   const vals=roll.filter(v=>v!=null);const svg=obsSvg(W,H,'순이동 추이');if(!vals.length)return svg;
   let lo=Math.min(0,...vals),hi=Math.max(0,...vals);const pad=(hi-lo)*0.06||1;lo-=pad;hi+=pad;
-  const X=i=>l+i/(M.length-1)*(r-l),Y=v=>tp+(hi-v)/(hi-lo)*(b-tp);
+  const i0=Math.max(0,roll.findIndex(v=>v!=null)),X=i=>l+(Math.max(i0,i)-i0)/Math.max(1,M.length-1-i0)*(r-l),Y=v=>tp+(hi-v)/(hi-lo)*(b-tp);
   obsMk(svg,'line',{x1:l,x2:r,y1:Y(0),y2:Y(0),stroke:'#98a2b3','stroke-width':1});
-  for(let i=0;i<M.length;i++)if(M[i].endsWith('01')&&(+M[i].slice(0,4))%2===0){obsMk(svg,'text',{x:X(i),y:H-6,'font-size':10,'text-anchor':'middle',fill:'#667085'},M[i].slice(0,4))}
-  for(const v of [hi-pad,lo+pad])obsMk(svg,'text',{x:l-4,y:Y(v)+3,'font-size':10,'text-anchor':'end',fill:'#667085'},pmvFmt(v));
+  const ys=W<520?4:2;for(let i=i0;i<M.length;i++)if(M[i].endsWith('01')&&(+M[i].slice(0,4))%ys===0){obsMk(svg,'text',{x:X(i),y:H-6,'font-size':10,'text-anchor':'middle',fill:'#667085'},M[i].slice(0,4))}
+  for(const v of [hi-pad,lo+pad])obsMk(svg,'text',{x:l+2,y:Y(v)+(v>0?10:-4),class:'obs-ax obs-ax-in','font-size':10,'text-anchor':'start',fill:'#667085'},pmvFmt(v));
   let d='';roll.forEach((v,i)=>{if(v==null)return;d+=(d?'L':'M')+X(i).toFixed(1)+','+Y(v).toFixed(1)});
   obsMk(svg,'path',{d,fill:'none',stroke:'#0f2742','stroke-width':1.6});
   obsMk(svg,'line',{x1:X(t),x2:X(t),y1:tp,y2:b,stroke:'#d03b3b','stroke-dasharray':'3 3'});
-  if(roll[t]!=null)obsMk(svg,'text',{x:Math.min(X(t)+4,r-60),y:tp+10,'font-size':11,fill:'#d03b3b'},pmvFmt(roll[t]));
+  if(roll[t]!=null){const rt=X(t)>(l+r)/2;obsMk(svg,'text',{x:X(t)+(rt?-4:4),y:tp+10,class:'oil-lab','font-size':11,fill:'#d03b3b','text-anchor':rt?'end':'start'},pmvFmt(roll[t]))}
   return svg;
 }
-function pmvHeat(M,AL,rows,t){
-  const W=720,rowH=12,l=64,r=W-6,tp=4,H=tp+rows.length*rowH+18,cw=(r-l)/M.length;
+function pmvHeat(M,AL,rows,t,bw){
+  // 12-15: 화면 폭에 맞춰 그림, 왼쪽 나이 칸은 글자 폭만큼
+  const W=Math.max(300,Math.min(1400,bw||720)),rowH=12,l=Math.ceil(Math.max(20,...AL.map(a=>svgTextW(String(a||'').replace(/\s/g,''),9))))+6,r=W-6,tp=4,H=tp+rows.length*rowH+18,cw=(r-l)/M.length;
   const svg=obsSvg(W,H,'나이별 순이동 색표');const all=rows.flat().filter(v=>v!=null).map(Math.abs).sort((a,b)=>a-b);
   const mx=all[Math.floor(all.length*0.98)]||1;
   rows.forEach((row,a)=>{obsMk(svg,'text',{x:l-4,y:tp+a*rowH+rowH-3,'font-size':9,'text-anchor':'end',fill:'#475467'},(AL[a]||'').replace(/\s/g,''));
     row.forEach((v,i)=>{if(v==null)return;const k=Math.min(1,Math.abs(v)/mx);
       const c=obsMix('#f2f4f7',v>=0?'#d03b3b':'#2563c9',k);const rc=obsMk(svg,'rect',{x:l+i*cw,y:tp+a*rowH,width:cw+0.3,height:rowH-1,fill:c});
       obsMk(rc,'title',{},`${(AL[a]||'').replace(/\s/g,'')} ${pmvYm(M[i])} 순이동 ${pmvFmt(v)}명`)})});
-  for(let i=0;i<M.length;i++)if(M[i].endsWith('01')&&(+M[i].slice(0,4))%2===0)obsMk(svg,'text',{x:l+i*cw,y:H-5,'font-size':9,fill:'#667085'},M[i].slice(0,4));
+  for(let i=0;i<M.length;i++)if(M[i].endsWith('01')&&(+M[i].slice(0,4))%(W<520?4:2)===0)obsMk(svg,'text',{x:l+i*cw,y:H-5,'font-size':9,fill:'#667085'},M[i].slice(0,4));
   obsMk(svg,'rect',{x:l+t*cw-0.5,y:tp-1,width:cw+1,height:rows.length*rowH+1,fill:'none',stroke:'#101828','stroke-width':1});
   return svg;
 }
