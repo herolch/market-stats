@@ -2483,7 +2483,7 @@ function obsSwarm(wrap,h){
     for(const q of placed){
       const z=q.p.z,c=obsMk(g,'circle',{cx:q.x,cy:cy+q.dy,r:q.r,fill:z>=0?'#d03b3b':'#2563c9','fill-opacity':Math.abs(z)>=2?0.95:Math.abs(z)>=1?0.6:0.32,stroke:'#fff','stroke-width':q.r>3?1:0.5,class:'obs-dot'});
       obsMk(c,'title',{},`${q.p.meta?.name||q.p.name} · ${obsFmt(q.p.meta||{absolute:false,unit:''},q.p.chg)} · ${obsZ(z)}${q.p.cross?' (무리 안 위치)':''}`);
-      c.addEventListener('click',()=>obsOpen(q.p));
+      c.addEventListener('click',e=>{e.stopPropagation();obsDotPop(wrap,c,q.p,lane,h)});
     }
     const boxes=[];                                      // 이름 글자가 겹치면 건너뛴다
     for(const q of placed.filter(q=>Math.abs(q.p.z)>=2)){
@@ -2496,6 +2496,32 @@ function obsSwarm(wrap,h){
     y+=half*2+gap;
   }
   wrap.append(svg);
+}
+document.addEventListener('click',()=>document.querySelectorAll('.obs-pop').forEach(p=>obsDotPop(p.parentElement)));
+document.addEventListener('keydown',e=>{if(e.key==='Escape')document.querySelectorAll('.obs-pop').forEach(p=>obsDotPop(p.parentElement))});
+// 점을 누르면 바로 넘어가지 않고 이름·특징 상자를 띄운다(12-17 사용자). 넘어가기는 상자 안 단추로만.
+function obsDotPop(wrap,dot,p,lane,h){
+  wrap.querySelector('.obs-pop')?.remove();
+  wrap.querySelectorAll('.obs-dot.on').forEach(n=>n.classList.remove('on'));
+  if(!dot)return;
+  dot.classList.add('on');wrap.style.position='relative';
+  const z=p.z,az=Math.abs(z),per=OBS_H.find(x=>x[0]===h)?.[1]||'',meta=p.meta||{absolute:false,unit:''};
+  const pop=rateEl('div','obs-pop'+(z>=0?' up':' dn'));
+  const x=rateEl('button','obs-pop-x','×');x.type='button';x.setAttribute('aria-label','닫기');x.onclick=()=>obsDotPop(wrap);
+  pop.append(x,rateEl('strong',null,p.meta?.name||p.name),rateEl('div','obs-pop-sub',`${lane.label}${lane.note?' · '+lane.note:''}`));
+  const row=(k,v)=>{const r=rateEl('div','obs-pop-row');r.append(rateEl('span',null,k),rateEl('b',null,v));pop.append(r)};
+  row(`${per} 변화`,obsFmt(meta,p.chg));
+  row(p.cross?'무리 안 위치':'평소 대비',obsZ(z));
+  if(Number.isFinite(p.value))row('지금 값',prettyValue(p.value)+(meta.unit?' '+meta.unit:'')+(p.date?` (${p.date})`:''));
+  pop.append(rateEl('p','obs-pop-say',(z>=0?'오름':'내림')+' · '+(az>=3?'아주 드문 크기':az>=2?'드문 크기(2σ 넘음)':az>=1?'평소보다 큼':'평소 범위 안')+(p.cross?' (같은 무리끼리 견줌)':' (지난 10년 같은 길이 변화와 견줌)')));
+  const go=rateEl('button','obs-pop-go','자세히 보기 →');go.type='button';go.onclick=()=>{obsDotPop(wrap);obsOpen(p)};
+  pop.append(go);
+  pop.addEventListener('click',e=>e.stopPropagation());
+  wrap.append(pop);
+  const wr=wrap.getBoundingClientRect(),dr=dot.getBoundingClientRect(),pw=pop.offsetWidth,ph=pop.offsetHeight;
+  let left=dr.left+dr.width/2-wr.left-pw/2;left=Math.max(0,Math.min(wrap.clientWidth-pw,left));
+  let top=dr.top-wr.top-ph-8;if(top<0)top=dr.bottom-wr.top+8;
+  pop.style.left=left+'px';pop.style.top=top+'px';
 }
 function obsMonthly(S){                                       // 일별 → 달마다 마지막 값
   const out=[];let last=null;
